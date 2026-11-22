@@ -2,6 +2,8 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const pool = require('./db');
+const categoryRoutes = require('./routes/categories');
+const productRoutes = require('./routes/products');
 
 const app = express();
 app.use(cors());
@@ -22,7 +24,8 @@ app.get('/api/db-check', async (req, res) => {
     res.status(500).json({ status: 'error', message: err.message });
   }
 });
-
+app.use('/api/categories', categoryRoutes);
+app.use('/api/products', productRoutes);
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
