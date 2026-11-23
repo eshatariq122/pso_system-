@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="cross" x1="115" y1="72" x2="397" y2="410" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#38D66B"/>
+      <stop offset="1" stop-color="#007F68"/>
+    </linearGradient>
+    <linearGradient id="bowl" x1="176" y1="286" x2="344" y2="438" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#DCEEFF"/>
+    </linearGradient>
+    <linearGradient id="leaf" x1="146" y1="142" x2="254" y2="270" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B8F34A"/>
+      <stop offset="1" stop-color="#13B96B"/>
+    </linearGradient>
+    <linearGradient id="pill" x1="95" y1="365" x2="195" y2="455" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#27C5F5"/>
+      <stop offset="1" stop-color="#0878D9"/>
+    </linearGradient>
+    <filter id="shadow" x="45" y="45" width="422" height="430" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+  </defs>
+
+  <!-- soft grounding shadow -->
+  <ellipse cx="258" cy="454" rx="160" ry="17" fill="#0B5260" opacity=".12" filter="url(#shadow)"/>
+
+  <!-- medical cross -->
+  <path d="M207 55c-18 0-32 14-32 32v81H94c-18 0-32 14-32 32v73c0 18 14 32 32 32h81v81c0 18 14 32 32 32h73c18 0 32-14 32-32v-81h81c18 0 32-14 32-32v-73c0-18-14-32-32-32h-81V87c0-18-14-32-32-32h-73Z" fill="url(#cross)"/>
+  <path d="M207 73h73c8 0 14 6 14 14v99h99c8 0 14 6 14 14v73c0 8-6 14-14 14h-99v99c0 8-6 14-14 14h-73c-8 0-14-6-14-14v-99H94c-8 0-14-6-14-14v-73c0-8 6-14 14-14h99V87c0-8 6-14 14-14Z" stroke="#D8FFE7" stroke-opacity=".45" stroke-width="3"/>
+
+  <!-- botanical leaves -->
+  <path d="M248 276c-70-10-119-56-121-137 73 5 127 45 121 137Z" fill="url(#leaf)"/>
+  <path d="M250 275c-9-54-44-94-99-120" stroke="#E9FFB7" stroke-width="5" stroke-linecap="round"/>
+  <path d="M255 274c7-70 48-113 119-122-4 72-45 119-119 122Z" fill="#8CE64B"/>
+  <path d="M260 269c23-46 56-78 99-101" stroke="#E9FFB7" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- pestle -->
+  <g transform="rotate(38 335 270)">
+    <rect x="322" y="155" width="27" height="150" rx="13.5" fill="#F8FCFF" stroke="#B8D7F3" stroke-width="5"/>
+    <circle cx="335.5" cy="151" r="22" fill="#FFFFFF" stroke="#B8D7F3" stroke-width="5"/>
+  </g>
+
+  <!-- mortar bowl -->
+  <path d="M119 286c5 84 54 145 137 145s132-61 137-145H119Z" fill="url(#bowl)" stroke="#B9D8EE" stroke-width="6"/>
+  <path d="M119 286c0-14 61-25 137-25s137 11 137 25-61 25-137 25-137-11-137-25Z" fill="#FFFFFF" stroke="#B9D8EE" stroke-width="6"/>
+  <path d="M142 311c17 67 56 101 114 101s97-34 114-101" stroke="#C8E2F5" stroke-width="4" opacity=".8"/>
+
+  <!-- pharmacy cross on mortar -->
+  <path d="M239 333h34v-34h30v34h34v30h-34v34h-30v-34h-34v-30Z" fill="#079B63"/>
+
+  <!-- capsule -->
+  <g transform="rotate(-39 133 385)">
+    <rect x="91" y="352" width="84" height="48" rx="24" fill="url(#pill)" stroke="#FFFFFF" stroke-width="5"/>
+    <path d="M133 354v44" stroke="#FFFFFF" stroke-width="4" opacity=".95"/>
+    <path d="M98 376c0-10 8-18 18-18h17v36h-17c-10 0-18-8-18-18Z" fill="#FFFFFF" opacity=".95"/>
+  </g>
+
+  <!-- tablet -->
+  <g transform="rotate(-12 204 418)">
+    <ellipse cx="207" cy="416" rx="37" ry="24" fill="#FFFFFF" stroke="#B9D8EE" stroke-width="5"/>
+    <path d="M207 393v46" stroke="#B9D8EE" stroke-width="4"/>
+  </g>
+
+  <!-- subtle orbit accent -->
+  <path d="M95 451c78 34 220 24 316-65" stroke="#35C978" stroke-width="8" stroke-linecap="round" opacity=".9"/>
+  <path d="M398 381l17 5-6 17" stroke="#35C978" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

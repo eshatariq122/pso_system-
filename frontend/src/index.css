@@ -117,3 +117,133 @@ tbody tr:hover { background: #f3f7ff; }
 .tick { font-size: 44px; }
 
 @media (max-width: 900px) { .pos-layout { grid-template-columns: 1fr; } .cart { position: static; } }
+
+/* ---------- receipt (looks like an 80mm thermal slip) ---------- */
+.receipt {
+  width: 80mm; max-width: 100%; margin: 0 auto; padding: 8px;
+  background: #fff; color: #000; text-align: left;
+  font-family: 'Courier New', monospace; font-size: 13px; line-height: 1.35;
+}
+.receipt hr { border: 0; border-top: 1px dashed #000; margin: 8px 0; }
+.r-center { text-align: center; }
+.r-shop { font-size: 17px; font-weight: 700; }
+.r-row { display: flex; justify-content: space-between; gap: 8px; }
+.r-item { margin-bottom: 4px; }
+.r-total { font-size: 16px; font-weight: 700; }
+.receipt-print { display: none; }
+
+/* when you press Print, hide the whole app and show only the receipt */
+@media print {
+  #root { display: none !important; }
+  .receipt-print { display: block; }
+  body { background: #fff; }
+  @page { margin: 4mm; }
+}
+
+/* ---------- sales history + popups ---------- */
+.modal.tall { width: 420px; max-height: 90vh; overflow-y: auto; }
+.modal-actions { display: flex; gap: 8px; margin-top: 14px; }
+.secondary {
+  width: 100%; margin-top: 10px; padding: 12px; font-size: 15px;
+  border: 1px solid #d1d5db; background: #fff; border-radius: 10px; cursor: pointer;
+}
+.secondary:hover { background: #f3f4f6; }
+.modal-actions .secondary { margin-top: 0; }
+
+tr.clickable { cursor: pointer; }
+.cap { text-transform: capitalize; }
+.filters input[type='date'] { flex: none; }
+.chip { padding: 8px 14px; border: 1px solid #d1d5db; background: #fff; border-radius: 8px; cursor: pointer; }
+.chip:hover { background: #eff6ff; }
+
+.status { padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; text-transform: capitalize; }
+.status.completed { background: #dcfce7; color: #166534; }
+.status.partially_refunded { background: #fef3c7; color: #92400e; }
+.status.refunded { background: #fee2e2; color: #b91c1c; }
+
+
+/* ---------- refunds ---------- */
+.r-banner { text-align: center; font-weight: 700; border: 1px dashed #000; padding: 3px; margin: 4px 0; }
+.r-sub { padding-left: 10px; font-size: 12px; }
+
+.modal.refund-modal { width: 560px; max-width: 95vw; text-align: left; }
+.refund h2 { margin: 0; }
+.refund-top { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 4px; }
+.refund-table { width: 100%; border-collapse: collapse; }
+.refund-table th, .refund-table td { padding: 8px 6px; border-bottom: 1px solid #eef0f2; font-size: 14px; text-align: left; }
+.refund-table th.right, .refund-table td.right { text-align: right; }
+.refund-table input[type='number'] { width: 60px; padding: 6px; text-align: center; border: 1px solid #d1d5db; border-radius: 6px; }
+.refund-table input[type='checkbox'] { width: 18px; height: 18px; }
+.refund-fields { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.refund-fields label { width: 80px; color: #6b7280; font-size: 14px; }
+.refund-fields input, .refund-fields select { flex: 1; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; }
+.refund-btn { margin-top: 0; background: #dc2626; }
+.refund-btn:hover:not(:disabled) { background: #b91c1c; }
+.modal-actions .refund-btn { flex: 1; }
+
+/* ---------- products management ---------- */
+.topbar-right { display: flex; align-items: center; gap: 14px; }
+.btn-primary {
+  padding: 10px 16px; border: 0; border-radius: 8px; background: #2563eb; color: #fff;
+  font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.btn-primary:hover:not(:disabled) { background: #1d4ed8; }
+.btn-primary:disabled { background: #9ca3af; cursor: not-allowed; }
+.btn-primary.grow { flex: 2; }
+
+.check { display: flex; align-items: center; gap: 6px; font-size: 14px; color: #374151; white-space: nowrap; }
+.filters .check input { flex: none; width: 18px; height: 18px; padding: 0; }
+.check.full-row { grid-column: 1 / -1; }
+
+.stock.low { color: #b45309; font-weight: 700; }
+.stock.out { color: #b91c1c; font-weight: 700; }
+.actions-col { white-space: nowrap; text-align: right; }
+.icon-btn {
+  margin-left: 6px; padding: 5px 10px; font-size: 13px;
+  border: 1px solid #d1d5db; background: #fff; border-radius: 6px; cursor: pointer;
+}
+.icon-btn:hover { background: #f3f4f6; }
+.icon-btn.danger-btn:hover { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+
+.modal.form-modal { width: 640px; max-width: 95vw; max-height: 92vh; overflow-y: auto; text-align: left; }
+.form-modal h2 { margin: 0; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin-top: 14px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #6b7280; }
+.field.full { grid-column: 1 / -1; }
+.field input, .field select {
+  padding: 9px 10px; font-size: 15px; color: #1f2937;
+  border: 1px solid #d1d5db; border-radius: 8px; background: #fff;
+}
+.field input:disabled { background: #f3f4f6; color: #6b7280; }
+.field-row { display: flex; gap: 8px; }
+.field-row select { flex: 1; }
+.field .hint { font-size: 12px; color: #9ca3af; }
+.warn { margin-top: 12px; padding: 8px 10px; background: #fef3c7; color: #92400e; border-radius: 8px; font-size: 13px; }
+
+/* equal-width buttons inside popups (also tidies the refund dialog) */
+.modal-actions .secondary { flex: 1; width: auto; }
+.modal-actions { margin-top: 16px; }
+
+/* ---------- stock movements ---------- */
+.modal.form-modal.narrow { width: 460px; }
+.form-modal.narrow .field { margin-top: 12px; }
+.mode-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 12px 0 0; }
+.mode-tabs button { padding: 9px 4px; font-size: 14px; border: 1px solid #d1d5db; background: #fff; border-radius: 8px; cursor: pointer; }
+.mode-tabs button.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+
+.stock-preview {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  margin-top: 14px; padding: 10px 12px; background: #f3f4f6; border-radius: 8px; font-size: 14px;
+}
+.stock-preview.bad { background: #fee2e2; }
+.stock-preview em { font-style: normal; font-weight: 700; }
+
+.plus { color: #166534; }
+.minus { color: #b91c1c; }
+.change { font-weight: 700; }
+
+.move-type { padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e5e7eb; color: #374151; white-space: nowrap; }
+.move-type.sale { background: #dbeafe; color: #1e40af; }
+.move-type.refund_return { background: #fef3c7; color: #92400e; }
+.move-type.adjustment { background: #ede9fe; color: #5b21b6; }
+.move-type.purchase { background: #dcfce7; color: #166534; }

@@ -7,10 +7,12 @@ async function request(path, options = {}) {
   return data;
 }
 
-export function getProducts({ search, categoryId, page, limit }, signal) {
+
+export function getProducts({ search, categoryId, lowStock, page, limit }, signal) {
   const params = new URLSearchParams({ page, limit });
   if (search) params.set('search', search);
   if (categoryId) params.set('category_id', categoryId);
+  if (lowStock) params.set('low_stock', 'true');
   return request(`/products?${params}`, { signal });
 }
 
@@ -28,4 +30,59 @@ export function createSale(body) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
+}
+
+export function getSales({ search, from, to, page, limit }, signal) {
+  const params = new URLSearchParams({ page, limit });
+  if (search) params.set('search', search);
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
+  return request(`/sales?${params}`, { signal });
+}
+
+export function getSale(id) {
+  return request(`/sales/${id}`);
+}
+
+export function refundSale(saleId, body) {
+  return request(`/sales/${saleId}/refunds`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+const jsonOptions = (method, body) => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+export function createCategory(name) {
+  return request('/categories', jsonOptions('POST', { name }));
+}
+
+export function createProduct(body) {
+  return request('/products', jsonOptions('POST', body));
+}
+
+export function updateProduct(id, body) {
+  return request(`/products/${id}`, jsonOptions('PUT', body));
+}
+
+export function deleteProduct(id) {
+  return request(`/products/${id}`, { method: 'DELETE' });
+}
+
+export function adjustStock(body) {
+  return request('/stock/adjust', jsonOptions('POST', body));
+}
+
+export function getMovements({ search, type, from, to, page, limit }, signal) {
+  const params = new URLSearchParams({ page, limit });
+  if (search) params.set('search', search);
+  if (type) params.set('type', type);
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
+  return request(`/stock/movements?${params}`, { signal });
 }

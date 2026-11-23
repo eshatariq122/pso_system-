@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { getProducts, getProductByBarcode, createSale } from '../api';
 import useDebounce from '../hooks/useDebounce';
 import { calcTotals, fmt, toCents } from '../utils/money';
+import { PrintableReceipt } from './Receipt';
+
 
 const METHODS = [
   { value: 'cash', label: 'Cash' },
@@ -334,10 +336,14 @@ export default function PosPage() {
                 <span>{fmt(toCents(completed.change_given))}</span>
               </div>
             )}
+                       <button className="secondary" onClick={() => window.print()}>
+              🖨 Print receipt
+            </button>
             <button className="pay" onClick={startNewSale} autoFocus>
               New sale
             </button>
           </div>
+          <PrintableReceipt sale={completed} />
         </div>
       )}
     </div>
