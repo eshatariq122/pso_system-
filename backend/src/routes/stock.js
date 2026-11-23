@@ -1,6 +1,7 @@
 const express = require('express');
 const pool = require('../db');
 const { handleError } = require('../utils/errors');
+const { takeFromBatches } = require('../utils/batches');
 
 const router = express.Router();
 
@@ -44,6 +45,18 @@ router.post('/adjust', async (req, res) => {
     if (delta === 0) throw new HttpError(400, `Stock is already ${current}`);
     if (current + delta < 0) throw new HttpError(400, `Cannot remove ${-delta}: only ${current} in stock`);
 
+    // Removing stock: expired batches go first, then stock without a batch, then the oldest good batches
+    if (delta < 0) {
+      let left = -delta;
+      const tracked = await client.query(
+        'SELECT COALESCE(SUM(quantity_remaining), 0)::int AS tracked FROM product_batches WHERE product_id = $1',
+        [productId]
+      );
+      const untracked = Math.max(0, current - tracked.rows[0].tracked);
+      left -= await takeFromBatches(client, productId, left, 'expired');
+      left -= Math.min(left, untracked);
+      if (left > 0) await takeFromBatches(client, productId, left, 'sellable');
+    }
     const updated = await client.query(
       'UPDATE products SET stock_quantity = stock_quantity + $1, updated_at = NOW() WHERE id = $2 RETURNING stock_quantity',
       [delta, productId]
@@ -100,7 +113,8 @@ router.get('/movements', async (req, res) => {
       FROM stock_movements m
       JOIN products p ON p.id = m.product_id
       LEFT JOIN sales s ON m.reference_type = 'sale' AND s.id = m.reference_id
-      LEFT JOIN refunds r ON m.reference_type = 'refund' AND r.id = m.reference_id`;
+      LEFT JOIN refunds r ON m.reference_type = 'refund' AND r.id = m.reference_id
+      LEFT JOIN purchase_orders po ON m.reference_type = 'purchase_order' AND po.id = m.reference_id`;
 
     const count = await pool.query(`SELECT COUNT(*)::int AS total ${fromSql} WHERE ${whereSql}`, params);
     const total = count.rows[0].total;
@@ -108,7 +122,7 @@ router.get('/movements', async (req, res) => {
     const listParams = [...params, limit, (page - 1) * limit];
     const list = await pool.query(
       `SELECT m.*, p.brand_name, p.sku,
-              CASE m.reference_type WHEN 'sale' THEN s.invoice_no WHEN 'refund' THEN r.refund_no END AS reference
+              CASE m.reference_type WHEN 'sale' THEN s.invoice_no WHEN 'refund' THEN r.refund_no WHEN 'purchase_order' THEN po.po_no END AS reference
        ${fromSql}
        WHERE ${whereSql}
        ORDER BY m.created_at DESC, m.id DESC

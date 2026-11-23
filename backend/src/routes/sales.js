@@ -1,6 +1,7 @@
 const express = require('express');
 const pool = require('../db');
 const { handleError } = require('../utils/errors');
+const { takeFromBatches } = require('../utils/batches');
 
 const router = express.Router();
 
@@ -82,14 +83,29 @@ router.post('/', async (req, res) => {
     );
     if (found.rowCount !== ids.length) throw new HttpError(400, 'One or more products were not found');
 
+       // Units in expired batches cannot be sold
+    const expiredRes = await client.query(
+      `SELECT product_id, COALESCE(SUM(quantity_remaining), 0)::int AS expired
+       FROM product_batches
+       WHERE product_id = ANY($1::int[]) AND quantity_remaining > 0 AND expiry_date < CURRENT_DATE
+       GROUP BY product_id`,
+      [ids]
+    );
+    const expiredBy = new Map(expiredRes.rows.map((r) => [r.product_id, r.expired]));
+
     // Prices come from the database, never from the browser
     let subtotal = 0;
     const lines = [];
     for (const p of found.rows) {
       const qty = qtyById.get(p.id);
       if (!p.is_active) throw new HttpError(400, `${p.brand_name} is no longer available`);
-      if (p.stock_quantity < qty) {
-        throw new HttpError(400, `Not enough stock for ${p.brand_name} (available: ${p.stock_quantity})`);
+            const expired = expiredBy.get(p.id) || 0;
+      const sellable = p.stock_quantity - expired;
+      if (sellable < qty) {
+        throw new HttpError(
+          400,
+          `Not enough stock for ${p.brand_name} (available: ${sellable}${expired ? `, ${expired} expired` : ''})`
+        );
       }
       const unit = toCents(p.selling_price);
       if (unit <= 0) throw new HttpError(400, `${p.brand_name} has no price set`);
@@ -159,6 +175,8 @@ router.post('/', async (req, res) => {
           l.p.tax_rate, l.lineSub / 100, l.disc / 100, l.tax / 100, l.total / 100,
         ]
       );
+            // oldest-expiry batches are used first; anything left comes from stock without a batch
+      await takeFromBatches(client, l.p.id, l.qty, 'sellable');
       const updated = await client.query(
         'UPDATE products SET stock_quantity = stock_quantity - $1, updated_at = NOW() WHERE id = $2 RETURNING stock_quantity',
         [l.qty, l.p.id]

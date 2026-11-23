@@ -6,6 +6,10 @@ const categoryRoutes = require('./routes/categories');
 const productRoutes = require('./routes/products');
 const saleRoutes = require('./routes/sales');
 const stockRoutes = require('./routes/stock');
+const supplierRoutes = require('./routes/suppliers');
+const purchaseOrderRoutes = require('./routes/purchase-orders');
+const batchRoutes = require('./routes/batches');
+const inventoryRoutes = require('./routes/inventory');
 
 const app = express();
 app.use(cors());
@@ -30,6 +34,10 @@ app.use('/api/categories', categoryRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/sales', saleRoutes);
 app.use('/api/stock', stockRoutes);
+app.use('/api/suppliers', supplierRoutes);
+app.use('/api/purchase-orders', purchaseOrderRoutes);
+app.use('/api/batches', batchRoutes);
+app.use('/api/inventory', inventoryRoutes);
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
