@@ -86,3 +86,66 @@ export function getMovements({ search, type, from, to, page, limit }, signal) {
   if (to) params.set('to', to);
   return request(`/stock/movements?${params}`, { signal });
 }
+
+// ---------- suppliers ----------
+export function getSuppliers({ search } = {}, signal) {
+  const params = new URLSearchParams();
+  if (search) params.set('search', search);
+  return request(`/suppliers?${params}`, { signal });
+}
+
+export function createSupplier(body) {
+  return request('/suppliers', jsonOptions('POST', body));
+}
+
+export function updateSupplier(id, body) {
+  return request(`/suppliers/${id}`, jsonOptions('PUT', body));
+}
+
+export function deleteSupplier(id) {
+  return request(`/suppliers/${id}`, { method: 'DELETE' });
+}
+
+// ---------- purchase orders ----------
+export function getPurchaseOrders({ search, status, page, limit }, signal) {
+  const params = new URLSearchParams({ page, limit });
+  if (search) params.set('search', search);
+  if (status) params.set('status', status);
+  return request(`/purchase-orders?${params}`, { signal });
+}
+
+export function getPurchaseOrder(id) {
+  return request(`/purchase-orders/${id}`);
+}
+
+export function createPurchaseOrder(body) {
+  return request('/purchase-orders', jsonOptions('POST', body));
+}
+
+export function receivePurchaseOrder(id, body) {
+  return request(`/purchase-orders/${id}/receive`, jsonOptions('POST', body));
+}
+
+export function cancelPurchaseOrder(id) {
+  return request(`/purchase-orders/${id}/cancel`, { method: 'POST' });
+}
+
+// ---------- expiry / batches ----------
+export function getExpiry({ search, status, days, page, limit }, signal) {
+  const params = new URLSearchParams({ page, limit, days });
+  if (search) params.set('search', search);
+  if (status) params.set('status', status);
+  return request(`/batches/expiry?${params}`, { signal });
+}
+
+export function writeOffBatch(id, body = {}) {
+  return request(`/batches/${id}/write-off`, jsonOptions('POST', body));
+}
+// ---------- inventory dashboard ----------
+export function getInventoryValuation(signal, categories = 10) {
+  return request(`/inventory/valuation?categories=${categories}`, { signal });
+}
+
+export function getInventoryAlerts(signal) {
+  return request('/inventory/alerts', { signal });
+}

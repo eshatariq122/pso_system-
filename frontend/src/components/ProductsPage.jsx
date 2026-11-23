@@ -6,10 +6,10 @@ import StockAdjustDialog from './StockAdjustDialog';
 
 const PAGE_SIZE = 20;
 
-export default function ProductsPage() {
+export default function ProductsPage({ initialLowStock = false }) {
   const [search, setSearch] = useState('');
   const [categoryId, setCategoryId] = useState('');
-  const [lowStock, setLowStock] = useState(false);
+  const [lowStock, setLowStock] = useState(initialLowStock);
   const [page, setPage] = useState(1);
 
   const [products, setProducts] = useState([]);
