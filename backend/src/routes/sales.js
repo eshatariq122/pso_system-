@@ -14,13 +14,30 @@ class HttpError extends Error {
   }
 }
 
-// Loads one sale with its items and payments (used for receipts)
+// Loads one sale with its items, payments and refunds (used for receipts)
 async function fetchSale(db, id) {
   const sale = await db.query('SELECT * FROM sales WHERE id = $1', [id]);
   if (sale.rowCount === 0) return null;
   const items = await db.query('SELECT * FROM sale_items WHERE sale_id = $1 ORDER BY id', [id]);
   const payments = await db.query('SELECT * FROM payments WHERE sale_id = $1 ORDER BY id', [id]);
-  return { ...sale.rows[0], items: items.rows, payments: payments.rows };
+  const refunds = await db.query('SELECT * FROM refunds WHERE sale_id = $1 ORDER BY id', [id]);
+  const refundItems = await db.query(
+    `SELECT ri.*, si.product_name
+     FROM refund_items ri
+     JOIN sale_items si ON si.id = ri.sale_item_id
+     JOIN refunds r ON r.id = ri.refund_id
+     WHERE r.sale_id = $1 ORDER BY ri.id`,
+    [id]
+  );
+  return {
+    ...sale.rows[0],
+    items: items.rows,
+    payments: payments.rows,
+    refunds: refunds.rows.map((r) => ({
+      ...r,
+      items: refundItems.rows.filter((i) => i.refund_id === r.id),
+    })),
+  };
 }
 
 // POST /api/sales  (checkout)
@@ -142,9 +159,15 @@ router.post('/', async (req, res) => {
           l.p.tax_rate, l.lineSub / 100, l.disc / 100, l.tax / 100, l.total / 100,
         ]
       );
-      await client.query(
-        'UPDATE products SET stock_quantity = stock_quantity - $1, updated_at = NOW() WHERE id = $2',
+      const updated = await client.query(
+        'UPDATE products SET stock_quantity = stock_quantity - $1, updated_at = NOW() WHERE id = $2 RETURNING stock_quantity',
         [l.qty, l.p.id]
+      );
+      await client.query(
+        `INSERT INTO stock_movements
+          (product_id, movement_type, quantity_change, stock_after, reference_type, reference_id)
+         VALUES ($1, 'sale', $2, $3, 'sale', $4)`,
+        [l.p.id, -l.qty, updated.rows[0].stock_quantity, saleId]
       );
     }
 
@@ -216,6 +239,113 @@ router.get('/:id', async (req, res) => {
     res.json(sale);
   } catch (err) {
     handleError(res, err);
+  }
+});
+
+// POST /api/sales/:id/refunds
+// body: { items: [{ sale_item_id, quantity, restock }], method, reason }
+router.post('/:id/refunds', async (req, res) => {
+  const saleId = Number(req.params.id);
+  const { items, method = 'cash', reason } = req.body;
+  let client;
+  try {
+    if (!Number.isInteger(saleId)) throw new HttpError(400, 'Invalid sale id');
+    if (!Array.isArray(items) || items.length === 0) throw new HttpError(400, 'Choose at least one item to return');
+    if (!METHODS.includes(method)) throw new HttpError(400, `Refund method must be one of: ${METHODS.join(', ')}`);
+
+    // Merge duplicates and validate
+    const wanted = new Map();
+    for (const it of items) {
+      const id = Number(it.sale_item_id);
+      const qty = Number(it.quantity);
+      if (!Number.isInteger(id) || !Number.isInteger(qty) || qty <= 0) {
+        throw new HttpError(400, 'Each item needs a valid sale_item_id and a whole-number quantity above 0');
+      }
+      const prev = wanted.get(id);
+      wanted.set(id, { qty: (prev ? prev.qty : 0) + qty, restock: it.restock !== false });
+    }
+
+    client = await pool.connect();
+    await client.query('BEGIN');
+
+    // Lock the sale and its lines so two refunds cannot return the same units twice
+    const saleRow = await client.query('SELECT id FROM sales WHERE id = $1 FOR UPDATE', [saleId]);
+    if (saleRow.rowCount === 0) throw new HttpError(404, 'Sale not found');
+
+    const ids = [...wanted.keys()];
+    const found = await client.query(
+      'SELECT * FROM sale_items WHERE sale_id = $1 AND id = ANY($2::int[]) ORDER BY id FOR UPDATE',
+      [saleId, ids]
+    );
+    if (found.rowCount !== ids.length) throw new HttpError(400, 'One or more items do not belong to this sale');
+
+    // Work out how much to give back (discount and tax are returned proportionally)
+    let totalCents = 0;
+    const lines = [];
+    for (const si of found.rows) {
+      const w = wanted.get(si.id);
+      const remaining = si.quantity - si.returned_quantity;
+      if (w.qty > remaining) {
+        throw new HttpError(400, `Cannot return ${w.qty} x ${si.product_name} (only ${remaining} left to return)`);
+      }
+      const lineTotal = toCents(si.line_total);
+      const amount =
+        w.qty === remaining
+          ? Math.max(0, lineTotal - toCents(si.refunded_amount)) // last units get the exact remainder
+          : Math.round((lineTotal * w.qty) / si.quantity);
+      lines.push({ si, qty: w.qty, restock: w.restock, amount });
+      totalCents += amount;
+    }
+
+    const note = String(reason || '').trim() || null;
+    const refund = await client.query(
+      'INSERT INTO refunds (sale_id, total_refund, method, reason) VALUES ($1,$2,$3,$4) RETURNING id',
+      [saleId, totalCents / 100, method, note]
+    );
+    const refundId = refund.rows[0].id;
+
+    for (const l of lines) {
+      await client.query(
+        `INSERT INTO refund_items (refund_id, sale_item_id, product_id, quantity, amount, restocked)
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [refundId, l.si.id, l.si.product_id, l.qty, l.amount / 100, l.restock && !!l.si.product_id]
+      );
+      await client.query(
+        `UPDATE sale_items
+         SET returned_quantity = returned_quantity + $1, refunded_amount = refunded_amount + $2
+         WHERE id = $3`,
+        [l.qty, l.amount / 100, l.si.id]
+      );
+
+      if (l.restock && l.si.product_id) {
+        const updated = await client.query(
+          'UPDATE products SET stock_quantity = stock_quantity + $1, updated_at = NOW() WHERE id = $2 RETURNING stock_quantity',
+          [l.qty, l.si.product_id]
+        );
+        await client.query(
+          `INSERT INTO stock_movements
+            (product_id, movement_type, quantity_change, stock_after, reference_type, reference_id)
+           VALUES ($1, 'refund_return', $2, $3, 'refund', $4)`,
+          [l.si.product_id, l.qty, updated.rows[0].stock_quantity, refundId]
+        );
+      }
+    }
+
+    const left = await client.query(
+      'SELECT COALESCE(SUM(quantity - returned_quantity), 0)::int AS remaining FROM sale_items WHERE sale_id = $1',
+      [saleId]
+    );
+    const status = left.rows[0].remaining === 0 ? 'refunded' : 'partially_refunded';
+    await client.query('UPDATE sales SET status = $1 WHERE id = $2', [status, saleId]);
+
+    await client.query('COMMIT');
+    res.status(201).json(await fetchSale(client, saleId));
+  } catch (err) {
+    if (client) await client.query('ROLLBACK').catch(() => {});
+    if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
+    handleError(res, err);
+  } finally {
+    if (client) client.release();
   }
 });
 

@@ -6,8 +6,7 @@ const router = express.Router();
 
 const EDITABLE_FIELDS = [
   'brand_name', 'generic_name', 'manufacturer', 'pack_size', 'category_id',
-  'barcode', 'mrp', 'selling_price', 'cost_price', 'tax_rate',
-  'stock_quantity', 'min_stock_level', 'requires_prescription',
+  'barcode', 'mrp', 'selling_price', 'cost_price', 'tax_rate', 'min_stock_level', 'requires_prescription',
 ];
 
 // GET /api/products?search=para&category_id=3&low_stock=true&page=1&limit=20
@@ -107,8 +106,10 @@ router.post('/', async (req, res) => {
   }
   const clean = (v) => (v === undefined || v === '' ? null : v);
 
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
+    await client.query('BEGIN');
+    const result = await client.query(
       `INSERT INTO products
         (brand_name, generic_name, manufacturer, pack_size, category_id, barcode,
          mrp, selling_price, cost_price, tax_rate, stock_quantity, min_stock_level,
@@ -123,9 +124,25 @@ router.post('/', async (req, res) => {
         clean(b.min_stock_level), clean(b.requires_prescription),
       ]
     );
-    res.status(201).json(result.rows[0]);
+    const product = result.rows[0];
+
+    // Record the starting stock in the movement history
+    if (product.stock_quantity > 0) {
+      await client.query(
+        `INSERT INTO stock_movements
+          (product_id, movement_type, quantity_change, stock_after, reason, reference_type)
+         VALUES ($1, 'opening', $2, $2, 'Initial stock when product was added', 'adjustment')`,
+        [product.id, product.stock_quantity]
+      );
+    }
+
+    await client.query('COMMIT');
+    res.status(201).json(product);
   } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
     handleError(res, err);
+  } finally {
+    client.release();
   }
 });
 
