@@ -17,7 +17,12 @@ class HttpError extends Error {
 
 // Loads one sale with its items, payments and refunds (used for receipts)
 async function fetchSale(db, id) {
-  const sale = await db.query('SELECT * FROM sales WHERE id = $1', [id]);
+    const sale = await db.query(
+    `SELECT s.*, c.name AS customer_name, c.customer_no, c.phone AS customer_phone
+     FROM sales s LEFT JOIN customers c ON c.id = s.customer_id
+     WHERE s.id = $1`,
+    [id]
+  );
   if (sale.rowCount === 0) return null;
   const items = await db.query('SELECT * FROM sale_items WHERE sale_id = $1 ORDER BY id', [id]);
   const payments = await db.query('SELECT * FROM payments WHERE sale_id = $1 ORDER BY id', [id]);
@@ -43,7 +48,7 @@ async function fetchSale(db, id) {
 
 // POST /api/sales  (checkout)
 router.post('/', async (req, res) => {
-  const { items, discount, payments, note } = req.body;
+    const { items, discount, payments, note, customer_id } = req.body;
   let client;
   try {
     if (!Array.isArray(items) || items.length === 0) throw new HttpError(400, 'Cart is empty');
@@ -152,14 +157,23 @@ router.post('/', async (req, res) => {
     if (changeCents > cashCents) throw new HttpError(400, 'Change can only be given from cash payments');
 
     // Save everything
+        // Optional: attach the sale to a customer
+    let customerId = null;
+    if (customer_id !== undefined && customer_id !== null && customer_id !== '') {
+      customerId = Number(customer_id);
+      if (!Number.isInteger(customerId)) throw new HttpError(400, 'Invalid customer');
+      const customerRow = await client.query('SELECT id FROM customers WHERE id = $1 AND is_active = TRUE', [customerId]);
+      if (customerRow.rowCount === 0) throw new HttpError(400, 'Customer not found');
+    }
+
     const saleResult = await client.query(
       `INSERT INTO sales
         (subtotal, discount_type, discount_value, discount_amount, tax_amount,
-         total, amount_paid, change_given, note)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+         total, amount_paid, change_given, note, customer_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
       [
         subtotal / 100, discountType, discountValue, discountCents / 100, taxCents / 100,
-        totalCents / 100, paidCents / 100, changeCents / 100, note || null,
+        totalCents / 100, paidCents / 100, changeCents / 100, note || null, customerId,
       ]
     );
     const saleId = saleResult.rows[0].id;
@@ -218,6 +232,10 @@ router.get('/', async (req, res) => {
       params.push(`%${String(req.query.search).trim()}%`);
       where.push(`s.invoice_no ILIKE $${params.length}`);
     }
+        if (req.query.customer_id) {
+      params.push(parseInt(req.query.customer_id));
+      where.push(`s.customer_id = $${params.length}`);
+    }
     if (req.query.from) {
       params.push(req.query.from);
       where.push(`s.created_at >= $${params.length}::date`);
@@ -234,6 +252,7 @@ router.get('/', async (req, res) => {
     const listParams = [...params, limit, (page - 1) * limit];
     const list = await pool.query(
       `SELECT s.*,
+              (SELECT name FROM customers WHERE id = s.customer_id) AS customer_name,
               (SELECT COALESCE(SUM(quantity), 0)::int FROM sale_items WHERE sale_id = s.id) AS item_count,
               (SELECT STRING_AGG(DISTINCT method, ', ') FROM payments WHERE sale_id = s.id) AS methods
        FROM sales s
