@@ -118,7 +118,10 @@ export default function SalesPage() {
           <tbody>
             {sales.map((s) => (
               <tr key={s.id} className="clickable" onClick={() => openSale(s.id)}>
-                <td><strong>{s.invoice_no}</strong></td>
+                                <td>
+                  <strong>{s.invoice_no}</strong>
+                  {s.customer_name && <div className="muted small">👤 {s.customer_name}</div>}
+                </td>
                 <td>{new Date(s.created_at).toLocaleString()}</td>
                 <td className="right">{s.item_count}</td>
                 <td className="cap">{(s.methods || '').replace(/_/g, ' ')}</td>
