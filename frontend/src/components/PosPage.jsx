@@ -3,6 +3,7 @@ import { getProducts, getProductByBarcode, createSale } from '../api';
 import useDebounce from '../hooks/useDebounce';
 import { calcTotals, fmt, toCents } from '../utils/money';
 import { PrintableReceipt } from './Receipt';
+import CustomerPicker from './CustomerPicker';
 
 
 const METHODS = [
@@ -23,6 +24,7 @@ export default function PosPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [completed, setCompleted] = useState(null);
+  const [customer, setCustomer] = useState(null);
 
   const searchRef = useRef(null);
   const cartRef = useRef([]); // always holds the newest cart, so fast scans are never lost
@@ -83,13 +85,25 @@ export default function PosPage() {
 
   const clearSale = () => {
     updateCart([]);
+    setCustomer(null);
     setDiscount({ type: 'percent', value: '' });
     setMethod('cash');
     setTendered('');
     setError('');
     setMessage('');
   };
-
+  // choosing a customer applies their usual discount; removing them takes it off again
+  const selectCustomer = (c) => {
+    if (c && Number(c.discount_percent) > 0) {
+      setDiscount({ type: 'percent', value: String(Number(c.discount_percent)) });
+    } else if (!c && customer) {
+      const own = String(Number(customer.discount_percent));
+      if (discount.type === 'percent' && discount.value === own) {
+        setDiscount({ type: 'percent', value: '' });
+      }
+    }
+    setCustomer(c);
+  };
   // ---------- barcode scan / Enter key ----------
   const handleKeyDown = async (e) => {
     if (e.key !== 'Enter') return;
@@ -133,6 +147,7 @@ export default function PosPage() {
       const body = {
         items: cart.map((i) => ({ product_id: i.product.id, quantity: i.qty })),
         payments: [{ method, amount: paymentCents / 100 }],
+        customer_id: customer ? customer.id : null,
       };
       if (discountValue > 0) body.discount = { type: discount.type, value: discountValue };
       const sale = await createSale(body);
@@ -213,6 +228,7 @@ export default function PosPage() {
           )}
         </div>
 
+        <CustomerPicker customer={customer} onChange={selectCustomer} />
         <div className="cart-items">
           {cart.map(({ product, qty }) => (
             <div className="cart-row" key={product.id}>
@@ -328,6 +344,7 @@ export default function PosPage() {
             <div className="tick">✅</div>
             <h2>Sale complete</h2>
             <p className="muted">{completed.invoice_no}</p>
+            {completed.customer_name && <p className="muted">👤 {completed.customer_name}</p>}
             <div className="sum-row"><span>Total</span><strong>{fmt(toCents(completed.total))}</strong></div>
             <div className="sum-row"><span>Paid</span><span>{fmt(toCents(completed.amount_paid))}</span></div>
             {Number(completed.change_given) > 0 && (

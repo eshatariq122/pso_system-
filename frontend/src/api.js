@@ -32,11 +32,12 @@ export function createSale(body) {
   });
 }
 
-export function getSales({ search, from, to, page, limit }, signal) {
+export function getSales({ search, from, to, customerId, page, limit }, signal) {
   const params = new URLSearchParams({ page, limit });
   if (search) params.set('search', search);
   if (from) params.set('from', from);
   if (to) params.set('to', to);
+  if (customerId) params.set('customer_id', customerId);
   return request(`/sales?${params}`, { signal });
 }
 
@@ -148,4 +149,30 @@ export function getInventoryValuation(signal, categories = 10) {
 
 export function getInventoryAlerts(signal) {
   return request('/inventory/alerts', { signal });
+}
+
+// ---------- customers ----------
+export function getCustomers({ search, membership, sort, inactiveDays, page, limit }, signal) {
+  const params = new URLSearchParams({ page, limit });
+  if (search) params.set('search', search);
+  if (membership) params.set('membership', membership);
+  if (sort) params.set('sort', sort);
+  if (inactiveDays) params.set('inactive_days', inactiveDays);
+  return request(`/customers?${params}`, { signal });
+}
+
+export function getCustomer(id) {
+  return request(`/customers/${id}`);
+}
+
+export function createCustomer(body) {
+  return request('/customers', jsonOptions('POST', body));
+}
+
+export function updateCustomer(id, body) {
+  return request(`/customers/${id}`, jsonOptions('PUT', body));
+}
+
+export function deleteCustomer(id) {
+  return request(`/customers/${id}`, { method: 'DELETE' });
 }

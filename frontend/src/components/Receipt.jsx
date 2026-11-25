@@ -26,6 +26,9 @@ export default function Receipt({ sale }) {
       <hr />
       <div className="r-row"><span>Invoice</span><span>{sale.invoice_no}</span></div>
       <div className="r-row"><span>Date</span><span>{date}</span></div>
+      {sale.customer_name && (
+        <div className="r-row"><span>Customer</span><span>{sale.customer_name}</span></div>
+      )}
       <hr />
 
       {sale.items.map((item) => (

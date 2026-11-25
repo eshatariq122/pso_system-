@@ -3,6 +3,7 @@ import DashboardPage from './components/DashboardPage';
 import PosPage from './components/PosPage';
 import ProductsPage from './components/ProductsPage';
 import SalesPage from './components/SalesPage';
+import CustomersPage from './components/CustomersPage';
 import StockHistoryPage from './components/StockHistoryPage';
 import SuppliersPage from './components/SuppliersPage';
 import PurchasesPage from './components/PurchasesPage';
@@ -12,6 +13,7 @@ const TABS = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'pos', label: 'New Sale' },
   { id: 'sales', label: 'Sales History' },
+  { id: 'customers', label: 'Customers' },
   { id: 'products', label: 'Products' },
   { id: 'stock', label: 'Stock History' },
   { id: 'suppliers', label: 'Suppliers' },
@@ -46,6 +48,7 @@ export default function App() {
       {view === 'dashboard' && <DashboardPage onNavigate={go} />}
       {view === 'pos' && <PosPage />}
       {view === 'sales' && <SalesPage />}
+      {view === 'customers' && <CustomersPage />}
       {view === 'products' && <ProductsPage initialLowStock={!!productsPreset?.lowStock} />}
       {view === 'stock' && <StockHistoryPage />}
       {view === 'suppliers' && <SuppliersPage />}
