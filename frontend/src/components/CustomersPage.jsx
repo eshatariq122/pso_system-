@@ -4,6 +4,8 @@ import useDebounce from '../hooks/useDebounce';
 import { fmt, toCents } from '../utils/money';
 import CustomerForm from './CustomerForm';
 import CustomerProfile from './CustomerProfile';
+import LoyaltySettings from './LoyaltySettings';
+import { useAuth } from './AuthContext';
 
 const PAGE_SIZE = 15;
 
@@ -12,13 +14,16 @@ const SORTS = [
   { id: 'spent', label: 'Sort: Highest spending' },
   { id: 'recent', label: 'Sort: Most recent purchase' },
   { id: 'orders', label: 'Sort: Most orders' },
+    { id: 'owing', label: 'Sort: Owes the most' },
 ];
 
 export default function CustomersPage() {
+    const { isAdmin } = useAuth();
   const [search, setSearch] = useState('');
   const [membership, setMembership] = useState('');
   const [sort, setSort] = useState('name');
   const [inactive, setInactive] = useState(false);
+    const [owing, setOwing] = useState(false);
   const [page, setPage] = useState(1);
 
   const [customers, setCustomers] = useState([]);
@@ -30,6 +35,7 @@ export default function CustomersPage() {
 
   const [editing, setEditing] = useState(null); // null, 'new', or a customer
   const [profileId, setProfileId] = useState(null);
+    const [rulesOpen, setRulesOpen] = useState(false);
 
   const debouncedSearch = useDebounce(search, 300);
 
@@ -43,6 +49,7 @@ export default function CustomersPage() {
         membership,
         sort,
         inactiveDays: inactive ? 60 : 0,
+        owing,
         page,
         limit: PAGE_SIZE,
       },
@@ -60,7 +67,7 @@ export default function CustomersPage() {
         setLoading(false);
       });
     return () => controller.abort();
-  }, [debouncedSearch, membership, sort, inactive, page, reloadKey]);
+  }, [debouncedSearch, membership, sort, inactive, owing, page, reloadKey]);
 
   const handleDelete = async (c) => {
     if (!window.confirm(`Delete customer "${c.name}"?\n\nTheir past sales stay in your records.`)) return;
@@ -83,6 +90,9 @@ export default function CustomersPage() {
         <h1>👥 Customers</h1>
         <div className="topbar-right">
           <span className="muted">{total.toLocaleString()} customers</span>
+                             {isAdmin && (
+            <button className="chip" onClick={() => setRulesOpen(true)}>⭐ Loyalty rules</button>
+          )}
           <button className="btn-primary" onClick={() => setEditing('new')}>＋ Add customer</button>
         </div>
       </header>
@@ -115,6 +125,17 @@ export default function CustomersPage() {
           />
           Not seen in 60+ days
         </label>
+                <label className="check">
+          <input
+            type="checkbox"
+            checked={owing}
+            onChange={(e) => {
+              setOwing(e.target.checked);
+              setPage(1);
+            }}
+          />
+          Owes money
+        </label>
       </div>
 
       {error && <div className="error">⚠️ {error}</div>}
@@ -126,6 +147,8 @@ export default function CustomersPage() {
               <th>Customer</th>
               <th>Phone</th>
               <th className="right">Discount</th>
+                            <th className="right">Points</th>
+                                          <th className="right">Owes</th>
               <th className="right">Orders</th>
               <th className="right">Total spent</th>
               <th>Last purchase</th>
@@ -142,17 +165,25 @@ export default function CustomersPage() {
                 </td>
                 <td>{c.phone || '—'}</td>
                 <td className="right">{Number(c.discount_percent) > 0 ? `${Number(c.discount_percent)}%` : '—'}</td>
+                                <td className="right">{c.loyalty_points}</td>
+                                                <td className={`right ${Number(c.balance_due) > 0 ? 'owes' : ''}`}>
+                  {Number(c.balance_due) > 0 ? fmt(toCents(c.balance_due)) : '—'}
+                </td>
                 <td className="right">{c.orders}</td>
                 <td className="right">{fmt(toCents(c.total_spent))}</td>
                 <td>{c.last_purchase ? new Date(c.last_purchase).toLocaleDateString() : 'Never'}</td>
                 <td className="actions-col" onClick={(e) => e.stopPropagation()}>
-                  <button className="icon-btn" onClick={() => setEditing(c)}>Edit</button>
-                  <button className="icon-btn danger-btn" onClick={() => handleDelete(c)}>Delete</button>
+                                    {isAdmin && (
+                    <>
+                      <button className="icon-btn" onClick={() => setEditing(c)}>Edit</button>
+                      <button className="icon-btn danger-btn" onClick={() => handleDelete(c)}>Delete</button>
+                    </>
+                  )}
                 </td>
               </tr>
             ))}
             {!loading && customers.length === 0 && !error && (
-              <tr><td colSpan="7" className="empty">No customers found</td></tr>
+              <tr><td colSpan="9" className="empty">No customers found</td></tr>
             )}
           </tbody>
         </table>
@@ -174,6 +205,8 @@ export default function CustomersPage() {
           }}
         />
       )}
+
+      {rulesOpen && <LoyaltySettings onClose={() => setRulesOpen(false)} />}
 
       {profileId && (
         <CustomerProfile

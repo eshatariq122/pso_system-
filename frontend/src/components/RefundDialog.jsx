@@ -42,6 +42,10 @@ export default function RefundDialog({ sale, onClose, onDone }) {
 
   const totalCents = rows.reduce((n, r) => n + r.amount, 0);
   const hasSelection = rows.some((r) => r.qty > 0);
+  
+  // for a credit sale, the refund first reduces what the customer still owes
+  const outstandingCents = Math.max(0, toCents(sale.credit_amount || 0) - toCents(sale.credit_settled || 0));
+  const creditOffsetCents = Math.min(totalCents, outstandingCents);
 
   const setQty = (id, value, remaining) => {
     const n = Math.max(0, Math.min(parseInt(value, 10) || 0, remaining));
@@ -163,6 +167,15 @@ export default function RefundDialog({ sale, onClose, onDone }) {
         <span>Refund total</span>
         <span>{fmt(totalCents)}</span>
       </div>
+
+            {creditOffsetCents > 0 && (
+        <div className="notice">
+          {fmt(creditOffsetCents)} of this refund reduces what the customer still owes.
+          {totalCents - creditOffsetCents > 0
+            ? ` Pay back ${fmt(totalCents - creditOffsetCents)}.`
+            : ' Nothing to pay back in cash.'}
+        </div>
+      )}
 
       <div className="modal-actions">
         <button className="secondary" onClick={onClose} disabled={busy}>Back</button>

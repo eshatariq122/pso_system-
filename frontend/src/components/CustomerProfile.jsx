@@ -2,23 +2,28 @@ import { useState, useEffect } from 'react';
 import { getCustomer, getSales, getSale } from '../api';
 import { fmt, toCents } from '../utils/money';
 import Receipt, { PrintableReceipt } from './Receipt';
+import LoyaltyPanel from './LoyaltyPanel';
+import CreditPanel from './CreditPanel';
+import { useAuth } from './AuthContext';
 
 const PAGE_SIZE = 8;
 const dateOnly = (v) => (v ? new Date(v).toLocaleDateString() : '—');
 
 export default function CustomerProfile({ id, onClose, onEdit }) {
+    const { isAdmin } = useAuth();
   const [customer, setCustomer] = useState(null);
   const [error, setError] = useState('');
   const [sales, setSales] = useState([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [receipt, setReceipt] = useState(null);
+    const [reload, setReload] = useState(0);
 
   useEffect(() => {
     getCustomer(id)
       .then(setCustomer)
       .catch((err) => setError(err.message || 'Could not load customer'));
-  }, [id]);
+    }, [id, reload]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -73,7 +78,7 @@ export default function CustomerProfile({ id, onClose, onEdit }) {
               )}
               {customer.notes && <div className="small muted">📝 {customer.notes}</div>}
             </div>
-            <button className="chip" onClick={() => onEdit(customer)}>✏️ Edit</button>
+           {isAdmin && <button className="chip" onClick={() => onEdit(customer)}>✏️ Edit</button>}
           </div>
 
           <div className="cards three">
@@ -106,6 +111,20 @@ export default function CustomerProfile({ id, onClose, onEdit }) {
               <div className="big">{dateOnly(st.first_purchase)}</div>
             </div>
           </div>
+
+                  <LoyaltyPanel
+            customerId={customer.id}
+            balance={customer.loyalty_points}
+            onChanged={() => setReload((k) => k + 1)}
+          />
+
+          
+          <CreditPanel
+            customerId={customer.id}
+            customerName={customer.name}
+            onChanged={() => setReload((k) => k + 1)}
+          />
+
 
           <h3 className="section-title">Purchase history</h3>
           <table className="mini-table">

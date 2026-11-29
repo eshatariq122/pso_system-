@@ -7,7 +7,8 @@ export const fmt = (cents) =>
   })}`;
 
 // Preview of the totals (the server recalculates and has the final say)
-export function calcTotals(cart, discount) {
+// loyaltyCents = value of loyalty points being used on this sale
+export function calcTotals(cart, discount, loyaltyCents = 0) {
   let subtotal = 0;
   const lines = cart.map(({ product, qty }) => {
     const unit = toCents(product.selling_price);
@@ -26,16 +27,19 @@ export function calcTotals(cart, discount) {
     }
   }
 
+  const loyalty = Math.min(loyaltyCents, Math.max(0, subtotal - discountCents));
+  const allDiscount = discountCents + loyalty;
+
   let allocated = 0;
   let tax = 0;
   lines.forEach((l, i) => {
     const d =
       i === lines.length - 1
-        ? discountCents - allocated
-        : Math.round((discountCents * l.lineSub) / subtotal);
+        ? allDiscount - allocated
+        : Math.round((allDiscount * l.lineSub) / subtotal);
     allocated += d;
     tax += Math.round(((l.lineSub - d) * Number(l.product.tax_rate || 0)) / 100);
   });
 
-  return { subtotal, discountCents, tax, total: subtotal - discountCents + tax };
+  return { subtotal, discountCents, loyaltyCents: loyalty, tax, total: subtotal - allDiscount + tax };
 }

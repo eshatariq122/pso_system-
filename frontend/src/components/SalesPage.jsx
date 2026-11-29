@@ -4,11 +4,13 @@ import useDebounce from '../hooks/useDebounce';
 import { fmt, toCents } from '../utils/money';
 import Receipt, { PrintableReceipt } from './Receipt';
 import RefundDialog from './RefundDialog';
+import { useAuth } from './AuthContext';
 
 const PAGE_SIZE = 15;
 const todayStr = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD
 
 export default function SalesPage() {
+     const { isAdmin } = useAuth();
   const [search, setSearch] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -124,7 +126,9 @@ export default function SalesPage() {
                 </td>
                 <td>{new Date(s.created_at).toLocaleString()}</td>
                 <td className="right">{s.item_count}</td>
-                <td className="cap">{(s.methods || '').replace(/_/g, ' ')}</td>
+                                <td className="cap">
+                  {[(s.methods || '').replace(/_/g, ' '), Number(s.credit_amount) > 0 ? 'credit' : ''].filter(Boolean).join(' + ')}
+                </td>
                 <td className="right">{fmt(toCents(s.total))}</td>
                 <td><span className={`status ${s.status}`}>{s.status.replace('_', ' ')}</span></td>
               </tr>
@@ -163,7 +167,7 @@ export default function SalesPage() {
                 <Receipt sale={selected} />
                 <div className="modal-actions">
                   <button className="secondary" onClick={() => window.print()}>🖨 Print</button>
-                  {canRefund && (
+                  {canRefund && isAdmin && (
                     <button className="secondary" onClick={() => setRefunding(true)}>
                       ↩ Refund
                     </button>

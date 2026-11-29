@@ -1,8 +1,22 @@
 const API_URL = 'http://localhost:5000/api';
 
+// the login token is kept in the browser so a page refresh does not log you out
+const TOKEN_KEY = 'pos_token';
+export const getToken = () => localStorage.getItem(TOKEN_KEY);
+export const setToken = (token) =>
+  token ? localStorage.setItem(TOKEN_KEY, token) : localStorage.removeItem(TOKEN_KEY);
+
 async function request(path, options = {}) {
-  const res = await fetch(`${API_URL}${path}`, options);
+  const headers = { ...(options.headers || {}) };
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(`${API_URL}${path}`, { ...options, headers });
   const data = await res.json().catch(() => null);
+
+  // logged out (or the account was turned off): tell the app to show the login screen
+  if (res.status === 401 && token) window.dispatchEvent(new Event('auth:expired'));
+
   if (!res.ok) throw new Error(data?.error || 'Request failed');
   return data;
 }
@@ -152,12 +166,14 @@ export function getInventoryAlerts(signal) {
 }
 
 // ---------- customers ----------
-export function getCustomers({ search, membership, sort, inactiveDays, page, limit }, signal) {
+export function getCustomers({ search, membership, sort, inactiveDays, owing, page, limit }, signal) {
   const params = new URLSearchParams({ page, limit });
   if (search) params.set('search', search);
   if (membership) params.set('membership', membership);
+  if (owing) params.set('owing', owing);
   if (sort) params.set('sort', sort);
   if (inactiveDays) params.set('inactive_days', inactiveDays);
+    if (owing) params.set('owing', 'true');
   return request(`/customers?${params}`, { signal });
 }
 
@@ -175,4 +191,66 @@ export function updateCustomer(id, body) {
 
 export function deleteCustomer(id) {
   return request(`/customers/${id}`, { method: 'DELETE' });
+}
+
+// ---------- loyalty ----------
+export function getLoyaltySettings() {
+  return request('/loyalty/settings');
+}
+
+export function updateLoyaltySettings(body) {
+  return request('/loyalty/settings', jsonOptions('PUT', body));
+}
+
+export function getCustomerLoyalty(id, { page, limit }, signal) {
+  const params = new URLSearchParams({ page, limit });
+  return request(`/customers/${id}/loyalty?${params}`, { signal });
+}
+
+export function adjustCustomerPoints(id, body) {
+  return request(`/customers/${id}/points`, jsonOptions('POST', body));
+}
+
+// ---------- credit ----------
+export function getCustomerCredit(id, { page, limit }, signal) {
+  const params = new URLSearchParams({ page, limit });
+  return request(`/customers/${id}/credit?${params}`, { signal });
+}
+
+export function recordCustomerPayment(id, body) {
+  return request(`/customers/${id}/payments`, jsonOptions('POST', body));
+}
+
+export function getReceivables({ search, overdue, page, limit }, signal) {
+  const params = new URLSearchParams({ page, limit });
+  if (search) params.set('search', search);
+  if (overdue) params.set('overdue', 'true');
+  return request(`/credit/receivables?${params}`, { signal });
+}
+
+// ---------- login and staff ----------
+export const getAuthStatus = () => request('/auth/status');
+export const setupAdmin = (body) => request('/auth/setup', jsonOptions('POST', body));
+export const login = (username, password) => request('/auth/login', jsonOptions('POST', { username, password }));
+export const logout = () => request('/auth/logout', { method: 'POST' });
+export const getMe = () => request('/auth/me');
+export const changePassword = (body) => request('/auth/change-password', jsonOptions('POST', body));
+
+export const getUsers = () => request('/users');
+export const createUser = (body) => request('/users', jsonOptions('POST', body));
+export const updateUser = (id, body) => request(`/users/${id}`, jsonOptions('PUT', body));
+export const resetUserPassword = (id, password) =>
+  request(`/users/${id}/reset-password`, jsonOptions('POST', { password }));
+
+export function getLoginHistory({ userId, page, limit }, signal) {
+  const params = new URLSearchParams({ page, limit });
+  if (userId) params.set('user_id', userId);
+  return request(`/logs/logins?${params}`, { signal });
+}
+
+export function getActivityLog({ userId, search, page, limit }, signal) {
+  const params = new URLSearchParams({ page, limit });
+  if (userId) params.set('user_id', userId);
+  if (search) params.set('search', search);
+  return request(`/logs/activity?${params}`, { signal });
 }

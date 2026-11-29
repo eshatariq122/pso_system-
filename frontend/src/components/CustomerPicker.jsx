@@ -36,6 +36,7 @@ export default function CustomerPicker({ customer, onChange }) {
           <div className="muted small">
             {customer.phone || customer.customer_no}
             {Number(customer.discount_percent) > 0 && ` · ${Number(customer.discount_percent)}% discount`}
+                        {Number(customer.balance_due) > 0 && ` · owes Rs ${Number(customer.balance_due)}`}
           </div>
         </div>
         <button className="link" onClick={() => onChange(null)}>Remove</button>

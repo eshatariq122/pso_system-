@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { createCustomer, updateCustomer } from '../api';
+import { useAuth } from './AuthContext';
 
 const EMPTY = {
   name: '',
@@ -9,9 +10,11 @@ const EMPTY = {
   notes: '',
   membership: 'regular',
   discount_percent: '0',
+    credit_limit: '0',
 };
 
 export default function CustomerForm({ customer, onClose, onSaved }) {
+     const { isAdmin } = useAuth();
   const isEdit = !!customer;
   const [form, setForm] = useState(
     isEdit
@@ -23,6 +26,7 @@ export default function CustomerForm({ customer, onClose, onSaved }) {
           notes: customer.notes || '',
           membership: customer.membership || 'regular',
           discount_percent: String(Number(customer.discount_percent || 0)),
+                    credit_limit: String(Number(customer.credit_limit || 0)),
         }
       : EMPTY
   );
@@ -69,20 +73,30 @@ export default function CustomerForm({ customer, onClose, onSaved }) {
           <input value={form.address} onChange={set('address')} />
         </label>
 
-        <div className="form-grid" style={{ marginTop: 12 }}>
-          <label className="field">
-            Membership
-            <select value={form.membership} onChange={set('membership')}>
-              <option value="regular">Regular</option>
-              <option value="vip">⭐ VIP</option>
-            </select>
-          </label>
-          <label className="field">
-            Discount (%)
-            <input type="number" min="0" max="100" step="0.5" value={form.discount_percent} onChange={set('discount_percent')} />
-          </label>
-        </div>
-        <p className="muted small">The discount is applied automatically when this customer is chosen at checkout.</p>
+                {isAdmin && (
+          <>
+            <div className="form-grid" style={{ marginTop: 12 }}>
+              <label className="field">
+                Membership
+                <select value={form.membership} onChange={set('membership')}>
+                  <option value="regular">Regular</option>
+                  <option value="vip">⭐ VIP</option>
+                </select>
+              </label>
+              <label className="field">
+                Discount (%)
+                <input type="number" min="0" max="100" step="0.5" value={form.discount_percent} onChange={set('discount_percent')} />
+              </label>
+            </div>
+            <p className="muted small">The discount is applied automatically when this customer is chosen at checkout.</p>
+
+            <label className="field">
+              Credit limit (Rs)
+              <input type="number" min="0" step="100" value={form.credit_limit} onChange={set('credit_limit')} />
+            </label>
+            <p className="muted small">The most this customer may owe you at one time. 0 means no credit (they must pay now).</p>
+          </>
+        )}
 
         <label className="field">
           Notes

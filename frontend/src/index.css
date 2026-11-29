@@ -340,3 +340,52 @@ tr.clickable { cursor: pointer; }
 .profile-head h2 { margin: 0; }
 .profile-modal .card .big { font-size: 20px; }
 .profile-modal .cards { margin-bottom: 8px; }
+
+/* ---------- loyalty ---------- */
+.points-row { margin: 8px 0; padding: 8px 10px; background: #fffbeb; border-radius: 8px; }
+.points-row .discount-row { margin: 6px 0 0; }
+
+.loyalty-panel { margin: 14px 0; padding: 12px 14px; background: #fffbeb; border-radius: 10px; }
+.loyalty-head { display: flex; justify-content: space-between; align-items: center; }
+.loyalty-head .big { font-size: 24px; font-weight: 700; }
+.adjust-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.adjust-row input { padding: 8px 10px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 8px; }
+.adjust-row input:first-child { width: 110px; }
+.adjust-row input:nth-child(2) { flex: 1; min-width: 160px; }
+
+/* ---------- credit ---------- */
+.owes { color: #b91c1c; font-weight: 700; }
+
+.pay-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 10px 0 0; }
+.pay-mode button { padding: 9px 4px; font-size: 13px; border: 1px solid #d1d5db; background: #fff; border-radius: 8px; cursor: pointer; }
+.pay-mode button.active { background: #7c3aed; color: #fff; border-color: #7c3aed; }
+
+.credit-box { margin: 8px 0; padding: 10px; background: #f5f3ff; border-radius: 8px; }
+.credit-box .discount-row { margin-bottom: 6px; }
+
+.credit-panel { margin: 14px 0; padding: 12px 14px; background: #f5f3ff; border-radius: 10px; }
+.credit-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.credit-head .big { font-size: 24px; font-weight: 700; }
+
+/* ---------- login & staff ---------- */
+.login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: #f4f6f8; }
+.login-card { width: 380px; max-width: 100%; padding: 28px; background: #fff; border-radius: 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1); }
+.login-card h1 { margin: 0 0 4px; font-size: 24px; }
+.login-card .field { margin-top: 14px; }
+.login-card input { padding: 11px 12px; font-size: 16px; border: 1px solid #d1d5db; border-radius: 8px; }
+.login-card .pay { margin-top: 18px; }
+
+.nav-user { margin-left: auto; display: flex; align-items: center; gap: 10px; color: #cbd5e1; font-size: 14px; }
+.nav-user .role { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; background: #334155; color: #e2e8f0; }
+.nav-user .role.admin { background: #2563eb; color: #fff; }
+.nav-user button { padding: 6px 10px; font-size: 13px; background: transparent; color: #e2e8f0; border: 1px solid #475569; border-radius: 8px; cursor: pointer; }
+.nav-user button:hover { background: #334155; }
+
+.sub-tabs { display: flex; gap: 6px; margin-bottom: 16px; }
+.sub-tabs button { padding: 8px 16px; font-size: 14px; background: #fff; border: 1px solid #d1d5db; border-radius: 8px; cursor: pointer; }
+.sub-tabs button.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+
+.status.active { background: #dcfce7; color: #166534; }
+.status.ended { background: #e5e7eb; color: #4b5563; }
+.status.expired { background: #fef3c7; color: #92400e; }
+.status.off { background: #fee2e2; color: #b91c1c; }

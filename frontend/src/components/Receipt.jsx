@@ -49,6 +49,12 @@ export default function Receipt({ sale }) {
           <span>- {fmt(toCents(sale.discount_amount))}</span>
         </div>
       )}
+            {Number(sale.loyalty_discount) > 0 && (
+        <div className="r-row">
+          <span>Points used ({sale.points_redeemed})</span>
+          <span>- {fmt(toCents(sale.loyalty_discount))}</span>
+        </div>
+      )}
       {Number(sale.tax_amount) > 0 && (
         <div className="r-row"><span>Tax</span><span>{fmt(toCents(sale.tax_amount))}</span></div>
       )}
@@ -61,6 +67,13 @@ export default function Receipt({ sale }) {
           <span>{fmt(toCents(p.amount))}</span>
         </div>
       ))}
+
+            {Number(sale.credit_amount) > 0 && (
+        <div className="r-row">
+          <span>On account (pay later)</span>
+          <span>{fmt(toCents(sale.credit_amount))}</span>
+        </div>
+      )}
       {Number(sale.change_given) > 0 && (
         <div className="r-row"><span>Change</span><span>{fmt(toCents(sale.change_given))}</span></div>
       )}
@@ -82,6 +95,27 @@ export default function Receipt({ sale }) {
               ))}
             </div>
           ))}
+        </>
+      )}
+
+            {sale.points_earned > 0 && (
+        <>
+          <hr />
+          <div className="r-center">⭐ You earned {sale.points_earned} loyalty points</div>
+        </>
+      )}
+
+            {sale.points_earned > 0 && (
+        <>
+          <hr />
+          <div className="r-center">⭐ You earned {sale.points_earned} loyalty points</div>
+        </>
+      )}
+
+           {sale.points_earned > 0 && (
+        <>
+          <hr />
+          <div className="r-center">⭐ You earned {sale.points_earned} loyalty points</div>
         </>
       )}
 
