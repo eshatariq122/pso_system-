@@ -2,6 +2,7 @@ const express = require('express');
 const pool = require('../db');
 const { handleError } = require('../utils/errors');
 const { takeFromBatches } = require('../utils/batches');
+const { CASHIER_MAX_DISCOUNT_PERCENT } = require('../middleware/permissions');
 
 const router = express.Router();
 
@@ -17,8 +18,8 @@ class HttpError extends Error {
 
 // Loads one sale with its items, payments and refunds (used for receipts)
 async function fetchSale(db, id) {
-    const sale = await db.query(
-    `SELECT s.*, c.name AS customer_name, c.customer_no, c.phone AS customer_phone
+  const sale = await db.query(
+    `SELECT s.*, c.name AS customer_name, c.customer_no, c.phone AS customer_phone, c.loyalty_points AS customer_points, c.balance_due AS customer_balance
      FROM sales s LEFT JOIN customers c ON c.id = s.customer_id
      WHERE s.id = $1`,
     [id]
@@ -48,13 +49,14 @@ async function fetchSale(db, id) {
 
 // POST /api/sales  (checkout)
 router.post('/', async (req, res) => {
-    const { items, discount, payments, note, customer_id } = req.body;
+  const { items, discount, payments, note, customer_id, on_credit } = req.body;
   let client;
   try {
+    const onCredit = on_credit === true;
+    const payList = Array.isArray(payments) ? payments : [];
     if (!Array.isArray(items) || items.length === 0) throw new HttpError(400, 'Cart is empty');
-    if (!Array.isArray(payments) || payments.length === 0) throw new HttpError(400, 'At least one payment is required');
+    if (payList.length === 0 && !onCredit) throw new HttpError(400, 'At least one payment is required');
 
-    // Merge duplicate products and validate quantities
     const qtyById = new Map();
     for (const it of items) {
       const id = Number(it.product_id);
@@ -65,10 +67,9 @@ router.post('/', async (req, res) => {
       qtyById.set(id, (qtyById.get(id) || 0) + qty);
     }
 
-    // Validate payments
     let paidCents = 0;
     let cashCents = 0;
-    for (const p of payments) {
+    for (const p of payList) {
       const amount = toCents(p.amount);
       if (!METHODS.includes(p.method)) throw new HttpError(400, `Payment method must be one of: ${METHODS.join(', ')}`);
       if (!(amount > 0)) throw new HttpError(400, 'Each payment amount must be above 0');
@@ -79,7 +80,6 @@ router.post('/', async (req, res) => {
     client = await pool.connect();
     await client.query('BEGIN');
 
-    // Lock the products so two cashiers cannot sell the same last unit
     const ids = [...qtyById.keys()].sort((a, b) => a - b);
     const found = await client.query(
       `SELECT id, sku, brand_name, selling_price, cost_price, tax_rate, stock_quantity, is_active
@@ -88,7 +88,7 @@ router.post('/', async (req, res) => {
     );
     if (found.rowCount !== ids.length) throw new HttpError(400, 'One or more products were not found');
 
-       // Units in expired batches cannot be sold
+    // Units in expired batches cannot be sold
     const expiredRes = await client.query(
       `SELECT product_id, COALESCE(SUM(quantity_remaining), 0)::int AS expired
        FROM product_batches
@@ -98,13 +98,12 @@ router.post('/', async (req, res) => {
     );
     const expiredBy = new Map(expiredRes.rows.map((r) => [r.product_id, r.expired]));
 
-    // Prices come from the database, never from the browser
     let subtotal = 0;
     const lines = [];
     for (const p of found.rows) {
       const qty = qtyById.get(p.id);
       if (!p.is_active) throw new HttpError(400, `${p.brand_name} is no longer available`);
-            const expired = expiredBy.get(p.id) || 0;
+      const expired = expiredBy.get(p.id) || 0;
       const sellable = p.stock_quantity - expired;
       if (sellable < qty) {
         throw new HttpError(
@@ -118,7 +117,6 @@ router.post('/', async (req, res) => {
       subtotal += unit * qty;
     }
 
-    // Discount (percent or fixed amount on the whole sale)
     let discountCents = 0;
     let discountType = null;
     let discountValue = null;
@@ -138,45 +136,145 @@ router.post('/', async (req, res) => {
       discountValue = v;
     }
 
+    // Cashiers may only give a limited discount (admins have no limit)
+    if (req.user.role !== 'admin' && discountCents * 100 > subtotal * CASHIER_MAX_DISCOUNT_PERCENT) {
+      throw new HttpError(403, `Cashiers can give at most ${CASHIER_MAX_DISCOUNT_PERCENT}% discount. Ask an admin.`);
+    }
+
+    // Customer and loyalty points (the customer row is locked so points cannot be spent twice)
+    let customer = null;
+    if (customer_id !== undefined && customer_id !== null && customer_id !== '') {
+      const cid = Number(customer_id);
+      if (!Number.isInteger(cid)) throw new HttpError(400, 'Invalid customer');
+      const row = await client.query(
+        'SELECT id, membership, loyalty_points, credit_limit, balance_due FROM customers WHERE id = $1 AND is_active = TRUE FOR UPDATE',
+        [cid]
+      );
+      if (row.rowCount === 0) throw new HttpError(400, 'Customer not found');
+      customer = row.rows[0];
+    }
+    const customerId = customer ? customer.id : null;
+
+    const settingsRow = await client.query('SELECT * FROM loyalty_settings WHERE id = 1');
+    const settings = settingsRow.rows[0] || {
+      enabled: false, spend_per_point: 100, rs_per_point: 1, min_redeem_points: 100, vip_multiplier: 1,
+    };
+
+    let pointsRedeemed = 0;
+    let loyaltyCents = 0;
+    const redeemRequested = Number(req.body.redeem_points || 0);
+    if (redeemRequested) {
+      if (!Number.isInteger(redeemRequested) || redeemRequested < 0) {
+        throw new HttpError(400, 'Points to redeem must be a whole number');
+      }
+      if (!settings.enabled) throw new HttpError(400, 'Loyalty points are turned off');
+      if (!customer) throw new HttpError(400, 'Choose a customer to redeem points');
+      if (redeemRequested < settings.min_redeem_points) {
+        throw new HttpError(400, `The minimum redemption is ${settings.min_redeem_points} points`);
+      }
+      if (redeemRequested > customer.loyalty_points) {
+        throw new HttpError(400, `This customer only has ${customer.loyalty_points} points`);
+      }
+      loyaltyCents = Math.round(redeemRequested * Number(settings.rs_per_point) * 100);
+      if (loyaltyCents >= subtotal - discountCents) {
+        throw new HttpError(400, 'Points cannot cover the whole bill. Redeem fewer points');
+      }
+      pointsRedeemed = redeemRequested;
+    }
+    const totalDiscountCents = discountCents + loyaltyCents;
+
     // Spread the discount across lines, then add tax on the discounted amount
     let allocated = 0;
     let taxCents = 0;
     lines.forEach((l, i) => {
       l.disc = i === lines.length - 1
-        ? discountCents - allocated
-        : Math.round((discountCents * l.lineSub) / subtotal);
+        ? totalDiscountCents - allocated
+        : Math.round((totalDiscountCents * l.lineSub) / subtotal);
       allocated += l.disc;
       l.tax = Math.round(((l.lineSub - l.disc) * Number(l.p.tax_rate)) / 100);
       l.total = l.lineSub - l.disc + l.tax;
       taxCents += l.tax;
     });
 
-    const totalCents = subtotal - discountCents + taxCents;
-    if (paidCents < totalCents) throw new HttpError(400, 'Payment is less than the total');
-    const changeCents = paidCents - totalCents;
-    if (changeCents > cashCents) throw new HttpError(400, 'Change can only be given from cash payments');
+    const totalCents = subtotal - totalDiscountCents + taxCents;
 
-    // Save everything
-        // Optional: attach the sale to a customer
-    let customerId = null;
-    if (customer_id !== undefined && customer_id !== null && customer_id !== '') {
-      customerId = Number(customer_id);
-      if (!Number.isInteger(customerId)) throw new HttpError(400, 'Invalid customer');
-      const customerRow = await client.query('SELECT id FROM customers WHERE id = $1 AND is_active = TRUE', [customerId]);
-      if (customerRow.rowCount === 0) throw new HttpError(400, 'Customer not found');
+    // Points earned on what the customer actually pays (VIPs earn a multiple)
+    let pointsEarned = 0;
+    if (customer && settings.enabled) {
+      const multiplier = customer.membership === 'vip' ? Number(settings.vip_multiplier) : 1;
+      pointsEarned = Math.floor((totalCents / 100 / Number(settings.spend_per_point)) * multiplier);
+    }
+
+    // Credit sale: whatever is not paid now goes on the customer's account
+    let creditCents = 0;
+    let changeCents = 0;
+    if (onCredit) {
+      if (!customer) throw new HttpError(400, 'Choose a customer to put a sale on credit');
+      const limitCents = toCents(customer.credit_limit);
+      if (limitCents <= 0) throw new HttpError(400, 'This customer is not allowed to buy on credit');
+      if (paidCents >= totalCents) {
+        throw new HttpError(400, 'The customer is paying the full amount now, so this is not a credit sale');
+      }
+      creditCents = totalCents - paidCents;
+      const owedCents = toCents(customer.balance_due);
+      if (owedCents + creditCents > limitCents) {
+        throw new HttpError(
+          400,
+          `Credit limit exceeded: limit Rs ${limitCents / 100}, already owes Rs ${owedCents / 100}, this sale needs Rs ${creditCents / 100}`
+        );
+      }
+    } else {
+      if (paidCents < totalCents) throw new HttpError(400, 'Payment is less than the total');
+      changeCents = paidCents - totalCents;
+      if (changeCents > cashCents) throw new HttpError(400, 'Change can only be given from cash payments');
     }
 
     const saleResult = await client.query(
       `INSERT INTO sales
         (subtotal, discount_type, discount_value, discount_amount, tax_amount,
-         total, amount_paid, change_given, note, customer_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+         total, amount_paid, change_given, note, customer_id,
+                  loyalty_discount, points_redeemed, points_earned, credit_amount, cashier_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
       [
         subtotal / 100, discountType, discountValue, discountCents / 100, taxCents / 100,
         totalCents / 100, paidCents / 100, changeCents / 100, note || null, customerId,
+                loyaltyCents / 100, pointsRedeemed, pointsEarned, creditCents / 100, req.user.id,
       ]
     );
     const saleId = saleResult.rows[0].id;
+
+    // Loyalty: spend first, then earn, and keep a record of both
+    if (customer && (pointsRedeemed > 0 || pointsEarned > 0)) {
+      let balance = customer.loyalty_points;
+      if (pointsRedeemed > 0) {
+        balance -= pointsRedeemed;
+        await client.query(
+          `INSERT INTO loyalty_transactions (customer_id, sale_id, type, points, balance_after, note)
+           VALUES ($1, $2, 'redeem', $3, $4, 'Points used at checkout')`,
+          [customer.id, saleId, -pointsRedeemed, balance]
+        );
+      }
+      if (pointsEarned > 0) {
+        balance += pointsEarned;
+        await client.query(
+          `INSERT INTO loyalty_transactions (customer_id, sale_id, type, points, balance_after, note)
+           VALUES ($1, $2, 'earn', $3, $4, 'Points earned on purchase')`,
+          [customer.id, saleId, pointsEarned, balance]
+        );
+      }
+      await client.query('UPDATE customers SET loyalty_points = $1 WHERE id = $2', [balance, customer.id]);
+    }
+
+    // Credit: add to what the customer owes and record it in their account statement
+    if (customer && creditCents > 0) {
+      const newBalance = (toCents(customer.balance_due) + creditCents) / 100;
+      await client.query('UPDATE customers SET balance_due = $1 WHERE id = $2', [newBalance, customer.id]);
+      await client.query(
+        `INSERT INTO credit_transactions (customer_id, sale_id, type, amount, balance_after, note)
+         VALUES ($1, $2, 'sale', $3, $4, 'Sale put on account')`,
+        [customer.id, saleId, creditCents / 100, newBalance]
+      );
+    }
 
     for (const l of lines) {
       await client.query(
@@ -189,7 +287,7 @@ router.post('/', async (req, res) => {
           l.p.tax_rate, l.lineSub / 100, l.disc / 100, l.tax / 100, l.total / 100,
         ]
       );
-            // oldest-expiry batches are used first; anything left comes from stock without a batch
+      // oldest-expiry batches are used first; anything left comes from stock without a batch
       await takeFromBatches(client, l.p.id, l.qty, 'sellable');
       const updated = await client.query(
         'UPDATE products SET stock_quantity = stock_quantity - $1, updated_at = NOW() WHERE id = $2 RETURNING stock_quantity',
@@ -203,7 +301,7 @@ router.post('/', async (req, res) => {
       );
     }
 
-    for (const p of payments) {
+    for (const p of payList) {
       await client.query('INSERT INTO payments (sale_id, method, amount) VALUES ($1,$2,$3)', [
         saleId, p.method, toCents(p.amount) / 100,
       ]);
@@ -220,7 +318,7 @@ router.post('/', async (req, res) => {
   }
 });
 
-// GET /api/sales?page=1&limit=20&from=2026-11-01&to=2026-11-30&search=INV-0001
+// GET /api/sales?page=1&limit=20&from=2026-11-01&to=2026-11-30&search=INV-0001&customer_id=3
 router.get('/', async (req, res) => {
   try {
     const page = Math.max(parseInt(req.query.page) || 1, 1);
@@ -232,7 +330,7 @@ router.get('/', async (req, res) => {
       params.push(`%${String(req.query.search).trim()}%`);
       where.push(`s.invoice_no ILIKE $${params.length}`);
     }
-        if (req.query.customer_id) {
+    if (req.query.customer_id) {
       params.push(parseInt(req.query.customer_id));
       where.push(`s.customer_id = $${params.length}`);
     }
@@ -306,7 +404,10 @@ router.post('/:id/refunds', async (req, res) => {
     await client.query('BEGIN');
 
     // Lock the sale and its lines so two refunds cannot return the same units twice
-    const saleRow = await client.query('SELECT id FROM sales WHERE id = $1 FOR UPDATE', [saleId]);
+    const saleRow = await client.query(
+      'SELECT id, total, customer_id, points_earned, points_redeemed, credit_amount, credit_settled FROM sales WHERE id = $1 FOR UPDATE',
+      [saleId]
+    );
     if (saleRow.rowCount === 0) throw new HttpError(404, 'Sale not found');
 
     const ids = [...wanted.keys()];
@@ -335,11 +436,29 @@ router.post('/:id/refunds', async (req, res) => {
     }
 
     const note = String(reason || '').trim() || null;
+
+    // If part of the sale is still unpaid, the refund first reduces what the customer owes
+    const saleInfo = saleRow.rows[0];
+    const outstandingCents = Math.max(0, toCents(saleInfo.credit_amount) - toCents(saleInfo.credit_settled));
+    const creditOffsetCents = saleInfo.customer_id ? Math.min(totalCents, outstandingCents) : 0;
+
     const refund = await client.query(
-      'INSERT INTO refunds (sale_id, total_refund, method, reason) VALUES ($1,$2,$3,$4) RETURNING id',
-      [saleId, totalCents / 100, method, note]
+            'INSERT INTO refunds (sale_id, total_refund, method, reason, credit_offset, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
+      [saleId, totalCents / 100, method, note, creditOffsetCents / 100, req.user.id]
     );
     const refundId = refund.rows[0].id;
+
+    if (creditOffsetCents > 0) {
+      const cust = await client.query('SELECT balance_due FROM customers WHERE id = $1 FOR UPDATE', [saleInfo.customer_id]);
+      const newBalance = Math.max(0, toCents(cust.rows[0].balance_due) - creditOffsetCents) / 100;
+      await client.query('UPDATE customers SET balance_due = $1 WHERE id = $2', [newBalance, saleInfo.customer_id]);
+      await client.query('UPDATE sales SET credit_settled = credit_settled + $1 WHERE id = $2', [creditOffsetCents / 100, saleId]);
+      await client.query(
+        `INSERT INTO credit_transactions (customer_id, sale_id, type, amount, balance_after, note)
+         VALUES ($1, $2, 'refund', $3, $4, 'Refund taken off the amount owed')`,
+        [saleInfo.customer_id, saleId, -creditOffsetCents / 100, newBalance]
+      );
+    }
 
     for (const l of lines) {
       await client.query(
@@ -353,7 +472,6 @@ router.post('/:id/refunds', async (req, res) => {
          WHERE id = $3`,
         [l.qty, l.amount / 100, l.si.id]
       );
-
       if (l.restock && l.si.product_id) {
         const updated = await client.query(
           'UPDATE products SET stock_quantity = stock_quantity + $1, updated_at = NOW() WHERE id = $2 RETURNING stock_quantity',
@@ -374,6 +492,45 @@ router.post('/:id/refunds', async (req, res) => {
     );
     const status = left.rows[0].remaining === 0 ? 'refunded' : 'partially_refunded';
     await client.query('UPDATE sales SET status = $1 WHERE id = $2', [status, saleId]);
+
+    // Loyalty points follow the refund: earned points are taken back, spent points are given back
+    const sale = saleRow.rows[0];
+    if (sale.customer_id && (sale.points_earned > 0 || sale.points_redeemed > 0) && toCents(sale.total) > 0) {
+      const done = await client.query(
+        `SELECT COALESCE(-SUM(points) FILTER (WHERE type = 'refund_reversal'), 0)::int AS reversed,
+                COALESCE(SUM(points) FILTER (WHERE type = 'refund_return'), 0)::int AS returned
+         FROM loyalty_transactions WHERE sale_id = $1`,
+        [saleId]
+      );
+      const share = totalCents / toCents(sale.total);
+      const reverseLeft = sale.points_earned - done.rows[0].reversed;
+      const returnLeft = sale.points_redeemed - done.rows[0].returned;
+      const reverse = status === 'refunded' ? reverseLeft : Math.min(Math.round(sale.points_earned * share), reverseLeft);
+      const giveBack = status === 'refunded' ? returnLeft : Math.min(Math.round(sale.points_redeemed * share), returnLeft);
+
+      if (reverse > 0 || giveBack > 0) {
+        const cust = await client.query('SELECT loyalty_points FROM customers WHERE id = $1 FOR UPDATE', [sale.customer_id]);
+        let balance = cust.rows[0].loyalty_points;
+        if (giveBack > 0) {
+          balance += giveBack;
+          await client.query(
+            `INSERT INTO loyalty_transactions (customer_id, sale_id, type, points, balance_after, note)
+             VALUES ($1, $2, 'refund_return', $3, $4, 'Points given back for a refund')`,
+            [sale.customer_id, saleId, giveBack, balance]
+          );
+        }
+        const take = Math.min(Math.max(reverse, 0), balance);
+        if (take > 0) {
+          balance -= take;
+          await client.query(
+            `INSERT INTO loyalty_transactions (customer_id, sale_id, type, points, balance_after, note)
+             VALUES ($1, $2, 'refund_reversal', $3, $4, 'Points taken back for a refund')`,
+            [sale.customer_id, saleId, -take, balance]
+          );
+        }
+        await client.query('UPDATE customers SET loyalty_points = $1 WHERE id = $2', [balance, sale.customer_id]);
+      }
+    }
 
     await client.query('COMMIT');
     res.status(201).json(await fetchSale(client, saleId));
