@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { getProducts, getProductByBarcode, createSale, getLoyaltySettings } from '../api';
+import { getProducts, getProductByBarcode, createSale, getLoyaltySettings, getCurrentShift } from '../api';
+import { useAuth } from './AuthContext';
 import useDebounce from '../hooks/useDebounce';
 import { PrintableReceipt } from './Receipt';
 import CustomerPicker from './CustomerPicker';
@@ -13,6 +14,8 @@ const METHODS = [
 ];
 
 export default function PosPage() {
+      const { user } = useAuth();
+  const [hasShift, setHasShift] = useState(true); // cashiers must open a shift before selling
   const [search, setSearch] = useState('');
   const [results, setResults] = useState([]);
   const [cart, setCart] = useState([]);
@@ -44,6 +47,13 @@ export default function PosPage() {
       .catch(() => {});
     return () => controller.abort();
   }, [debouncedSearch]);
+
+  // does this cashier have an open shift (till)?
+  useEffect(() => {
+    getCurrentShift()
+      .then((r) => setHasShift(!!r.shift))
+      .catch(() => {});
+  }, []);
 
   // loyalty rules (earn rate, point value...)
   useEffect(() => {
@@ -247,6 +257,12 @@ export default function PosPage() {
           autoFocus
         />
         {message && <div className="notice">{message}</div>}
+
+                {user.role === 'cashier' && !hasShift && (
+          <div className="notice">
+            ⚠️ You have not opened your shift yet. Open the <strong>Shift</strong> tab and enter your starting cash before selling.
+          </div>
+        )}
 
         <div className="results">
           {results.map((p) => {

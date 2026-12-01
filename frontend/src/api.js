@@ -254,3 +254,44 @@ export function getActivityLog({ userId, search, page, limit }, signal) {
   if (search) params.set('search', search);
   return request(`/logs/activity?${params}`, { signal });
 }
+
+// ---------- shifts, attendance, performance ----------
+export const getCurrentShift = () => request('/shifts/current');
+export const openShift = (openingCash) => request('/shifts/open', jsonOptions('POST', { opening_cash: openingCash }));
+export const closeShift = (id, body) => request(`/shifts/${id}/close`, jsonOptions('POST', body));
+export const getShift = (id) => request(`/shifts/${id}`);
+
+export function getShifts({ userId, page, limit }, signal) {
+  const params = new URLSearchParams({ page, limit });
+  if (userId) params.set('user_id', userId);
+  return request(`/shifts?${params}`, { signal });
+}
+
+export const getAttendanceStatus = () => request('/attendance/status');
+export const clockIn = () => request('/attendance/clock-in', { method: 'POST' });
+export const clockOut = () => request('/attendance/clock-out', { method: 'POST' });
+
+export function getAttendance({ userId, from, to, page, limit }, signal) {
+  const params = new URLSearchParams({ page, limit });
+  if (userId) params.set('user_id', userId);
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
+  return request(`/attendance?${params}`, { signal });
+}
+
+export function getAttendanceSummary({ from, to }) {
+  const params = new URLSearchParams();
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
+  return request(`/attendance/summary?${params}`);
+}
+
+export const closeAttendanceRecord = (id, clockOutTime) =>
+  request(`/attendance/${id}/clock-out`, jsonOptions('POST', clockOutTime ? { clock_out: clockOutTime } : {}));
+
+export function getPerformance({ from, to }, signal) {
+  const params = new URLSearchParams();
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
+  return request(`/reports/performance?${params}`, { signal });
+}
