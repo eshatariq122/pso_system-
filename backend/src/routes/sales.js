@@ -233,12 +233,12 @@ router.post('/', async (req, res) => {
       `INSERT INTO sales
         (subtotal, discount_type, discount_value, discount_amount, tax_amount,
          total, amount_paid, change_given, note, customer_id,
-                  loyalty_discount, points_redeemed, points_earned, credit_amount, cashier_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+                           loyalty_discount, points_redeemed, points_earned, credit_amount, cashier_id, shift_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
       [
         subtotal / 100, discountType, discountValue, discountCents / 100, taxCents / 100,
         totalCents / 100, paidCents / 100, changeCents / 100, note || null, customerId,
-                loyaltyCents / 100, pointsRedeemed, pointsEarned, creditCents / 100, req.user.id,
+                        loyaltyCents / 100, pointsRedeemed, pointsEarned, creditCents / 100, req.user.id, req.shiftId || null,
       ]
     );
     const saleId = saleResult.rows[0].id;
@@ -443,8 +443,8 @@ router.post('/:id/refunds', async (req, res) => {
     const creditOffsetCents = saleInfo.customer_id ? Math.min(totalCents, outstandingCents) : 0;
 
     const refund = await client.query(
-            'INSERT INTO refunds (sale_id, total_refund, method, reason, credit_offset, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
-      [saleId, totalCents / 100, method, note, creditOffsetCents / 100, req.user.id]
+                  'INSERT INTO refunds (sale_id, total_refund, method, reason, credit_offset, created_by, shift_id) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id',
+      [saleId, totalCents / 100, method, note, creditOffsetCents / 100, req.user.id, req.shiftId || null]
     );
     const refundId = refund.rows[0].id;
 

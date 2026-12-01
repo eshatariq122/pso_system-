@@ -19,6 +19,9 @@ const inventoryRoutes = require('./routes/inventory');
 const customerRoutes = require('./routes/customers');
 const loyaltyRoutes = require('./routes/loyalty');
 const creditRoutes = require('./routes/credit');
+const shiftRoutes = require('./routes/shifts');
+const attendanceRoutes = require('./routes/attendance');
+const reportRoutes = require('./routes/reports');
 
 const app = express();
 app.use(cors());
@@ -54,6 +57,9 @@ app.use('/api/inventory', inventoryRoutes);
 app.use('/api/customers', customerRoutes);
 app.use('/api/loyalty', loyaltyRoutes);
 app.use('/api/credit', creditRoutes);
+app.use('/api/shifts', shiftRoutes);
+app.use('/api/attendance', attendanceRoutes);
+app.use('/api/reports', reportRoutes);
 
 // Any unexpected error becomes a clean JSON message
 app.use((err, req, res, next) => {

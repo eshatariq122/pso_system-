@@ -401,9 +401,9 @@ router.post('/:id/payments', async (req, res) => {
     const newBalance = (owedCents - cents) / 100;
     await client.query('UPDATE customers SET balance_due = $1 WHERE id = $2', [newBalance, req.params.id]);
     await client.query(
-      `INSERT INTO credit_transactions (customer_id, type, amount, balance_after, method, note)
-       VALUES ($1, 'payment', $2, $3, $4, $5)`,
-      [req.params.id, -cents / 100, newBalance, method, note]
+           `INSERT INTO credit_transactions (customer_id, type, amount, balance_after, method, note, shift_id)
+       VALUES ($1, 'payment', $2, $3, $4, $5, $6)`,
+      [req.params.id, -cents / 100, newBalance, method, note, req.shiftId || null]
     );
 
     await client.query('COMMIT');

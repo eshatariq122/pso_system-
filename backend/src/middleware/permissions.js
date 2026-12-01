@@ -17,10 +17,20 @@ const RULES = [
   ['POST', /^\/customers\/?$/, BOTH], // add a customer
   ['POST', /^\/customers\/\d+\/payments\/?$/, BOTH], // take a payment from a customer
   ['GET', /^\/loyalty\/settings\/?$/, BOTH],
+  // shifts and attendance (cashiers only ever see their own; the routes enforce that)
+  ['GET', /^\/shifts(\/|$)/, BOTH],
+  ['POST', /^\/shifts\/open\/?$/, BOTH],
+  ['POST', /^\/shifts\/\d+\/close\/?$/, BOTH],
+  ['GET', /^\/attendance\/?$/, BOTH],
+  ['GET', /^\/attendance\/status\/?$/, BOTH],
+  ['POST', /^\/attendance\/clock-(in|out)\/?$/, BOTH],
 ];
 
 // The biggest discount (%) a cashier may give on a sale. Admins have no limit.
 const CASHIER_MAX_DISCOUNT_PERCENT = 20;
+
+// Cashiers must have an open shift (till) before they can take money. Set to false to turn this off.
+const REQUIRE_SHIFT_FOR_CASHIERS = true;
 
 // Friendly names for the activity log
 const LABELS = [
@@ -49,6 +59,11 @@ const LABELS = [
   ['POST', /^\/users\/?$/, () => 'Created a staff account'],
   ['PUT', /^\/users\/(\d+)$/, (m) => `Edited staff account #${m[1]}`],
   ['POST', /^\/users\/(\d+)\/reset-password\/?$/, (m) => `Reset the password of staff account #${m[1]}`],
+  ['POST', /^\/shifts\/open\/?$/, () => 'Opened a shift'],
+  ['POST', /^\/shifts\/(\d+)\/close\/?$/, (m) => `Closed shift #${m[1]}`],
+  ['POST', /^\/attendance\/clock-in\/?$/, () => 'Clocked in'],
+  ['POST', /^\/attendance\/clock-out\/?$/, () => 'Clocked out'],
+  ['POST', /^\/attendance\/(\d+)\/clock-out\/?$/, (m) => `Closed attendance record #${m[1]}`],
 ];
 
 function describe(method, path) {
@@ -69,39 +84,59 @@ function logActivity(userId, action, { method = null, path = null, status = null
     .catch((err) => console.error('Could not write activity log', err.message));
 }
 
-// Runs after requireAuth: checks the role, trims what cashiers may send, and keeps the activity log
-function authorize(req, res, next) {
-  const role = req.user.role;
-  const rule = RULES.find(([m, re]) => m === req.method && re.test(req.path));
-  const allowed = role === 'admin' || (rule && rule[2].includes(role));
+const TAKES_SALE_MONEY = (path) => /^\/sales\/?$/.test(path) || /^\/customers\/\d+\/payments\/?$/.test(path);
+const TOUCHES_CASH = (path) => TAKES_SALE_MONEY(path) || /^\/sales\/\d+\/refunds\/?$/.test(path);
 
-  if (!allowed) {
-    return res.status(403).json({ error: 'You do not have permission to do that' });
-  }
+// Runs after requireAuth: checks the role, trims what cashiers may send, ties money to the right shift,
+// and keeps the activity log
+async function authorize(req, res, next) {
+  try {
+    const role = req.user.role;
+    const rule = RULES.find(([m, re]) => m === req.method && re.test(req.path));
+    const allowed = role === 'admin' || (rule && rule[2].includes(role));
 
-  // a cashier can add a customer, but not set membership, discounts or credit
-  if (role !== 'admin' && req.method === 'POST' && /^\/customers\/?$/.test(req.path) && req.body) {
-    delete req.body.membership;
-    delete req.body.discount_percent;
-    delete req.body.credit_limit;
-  }
+    if (!allowed) {
+      return res.status(403).json({ error: 'You do not have permission to do that' });
+    }
 
-  // record every successful change (never the request body, so no passwords or private data are stored)
-  if (req.method !== 'GET') {
-    const path = req.path;
-    res.on('finish', () => {
-      if (res.statusCode < 400) {
-        logActivity(req.user.id, describe(req.method, path), {
-          method: req.method,
-          path: req.originalUrl.split('?')[0],
-          status: res.statusCode,
-          ip: req.ip,
+    // a cashier can add a customer, but not set membership, discounts or credit
+    if (role !== 'admin' && req.method === 'POST' && /^\/customers\/?$/.test(req.path) && req.body) {
+      delete req.body.membership;
+      delete req.body.discount_percent;
+      delete req.body.credit_limit;
+    }
+
+    // money taken or paid out belongs to the person's open shift (till)
+    if (req.method === 'POST' && TOUCHES_CASH(req.path)) {
+      const open = await pool.query("SELECT id FROM shifts WHERE user_id = $1 AND status = 'open'", [req.user.id]);
+      req.shiftId = open.rowCount ? open.rows[0].id : null;
+      if (role === 'cashier' && REQUIRE_SHIFT_FOR_CASHIERS && !req.shiftId && TAKES_SALE_MONEY(req.path)) {
+        return res.status(409).json({
+          error: 'Please open your shift (Shift tab) before taking money.',
+          code: 'NO_SHIFT',
         });
       }
-    });
-  }
+    }
 
-  next();
+    // record every successful change (never the request body, so no passwords or private data are stored)
+    if (req.method !== 'GET') {
+      const path = req.path;
+      res.on('finish', () => {
+        if (res.statusCode < 400) {
+          logActivity(req.user.id, describe(req.method, path), {
+            method: req.method,
+            path: req.originalUrl.split('?')[0],
+            status: res.statusCode,
+            ip: req.ip,
+          });
+        }
+      });
+    }
+
+    next();
+  } catch (err) {
+    next(err);
+  }
 }
 
-module.exports = { authorize, logActivity, describe, CASHIER_MAX_DISCOUNT_PERCENT };
+module.exports = { authorize, logActivity, describe, CASHIER_MAX_DISCOUNT_PERCENT, REQUIRE_SHIFT_FOR_CASHIERS };
