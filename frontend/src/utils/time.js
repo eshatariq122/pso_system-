@@ -15,6 +15,13 @@ export function rangePreset(name) {
   if (name === 'today') return { from: to, to };
   if (name === '7') return { from: dayString(new Date(today.getTime() - 6 * 86400000)), to };
   if (name === '30') return { from: dayString(new Date(today.getTime() - 29 * 86400000)), to };
+  if (name === 'year') return { from: dayString(new Date(today.getFullYear(), 0, 1)), to };
+  if (name === 'last_month') {
+    return {
+      from: dayString(new Date(today.getFullYear(), today.getMonth() - 1, 1)),
+      to: dayString(new Date(today.getFullYear(), today.getMonth(), 0)),
+    };
+  }
   // this month
   return { from: dayString(new Date(today.getFullYear(), today.getMonth(), 1)), to };
 }

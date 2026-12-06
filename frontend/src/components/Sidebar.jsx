@@ -33,11 +33,18 @@ export const NAV = [
       { id: 'expiry', label: 'Expiry', icon: '⏳' },
     ],
   },
+    {
+    group: 'Reports',
+    items: [
+      { id: 'reports', label: 'Sales Reports', icon: '📈' },
+      { id: 'performance', label: 'Employee Performance', icon: '🏆' },
+      { id: 'expenses', label: 'Expenses', icon: '💸' },
+    ],
+  },
   {
     group: 'Team',
     items: [
       { id: 'attendance', label: 'Attendance', icon: '🕒', cashier: true },
-      { id: 'performance', label: 'Performance', icon: '🏆' },
       { id: 'staff', label: 'Staff & Security', icon: '🛡️' },
     ],
   },

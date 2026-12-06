@@ -16,6 +16,8 @@ import PurchasesPage from './components/PurchasesPage';
 import ExpiryPage from './components/ExpiryPage';
 import AttendancePage from './components/AttendancePage';
 import PerformancePage from './components/PerformancePage';
+import ReportsPage from './components/ReportsPage';
+import ExpensesPage from './components/ExpensesPage';
 import StaffPage from './components/StaffPage';
 
 function Shell() {
@@ -81,7 +83,9 @@ function Shell() {
         {current === 'purchases' && <PurchasesPage />}
         {current === 'expiry' && <ExpiryPage />}
         {current === 'attendance' && <AttendancePage />}
+        {current === 'reports' && <ReportsPage />}
         {current === 'performance' && <PerformancePage />}
+        {current === 'expenses' && <ExpensesPage />}
         {current === 'staff' && <StaffPage />}
       </div>
 
