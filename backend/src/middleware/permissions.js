@@ -64,6 +64,9 @@ const LABELS = [
   ['POST', /^\/attendance\/clock-in\/?$/, () => 'Clocked in'],
   ['POST', /^\/attendance\/clock-out\/?$/, () => 'Clocked out'],
   ['POST', /^\/attendance\/(\d+)\/clock-out\/?$/, (m) => `Closed attendance record #${m[1]}`],
+  ['POST', /^\/expenses\/?$/, () => 'Added an expense'],
+  ['PUT', /^\/expenses\/(\d+)$/, (m) => `Edited expense #${m[1]}`],
+  ['DELETE', /^\/expenses\/(\d+)$/, (m) => `Deleted expense #${m[1]}`],
 ];
 
 function describe(method, path) {
