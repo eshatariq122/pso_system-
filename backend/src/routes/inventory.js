@@ -1,68 +1,15 @@
 const express = require('express');
 const pool = require('../db');
 const { handleError } = require('../utils/errors');
+const { getInventoryValuationReport, parseTopN } = require('../utils/reportData');
 
 const router = express.Router();
 
 // GET /api/inventory/valuation
+// The calculations live in utils/reportData.js (shared with the Excel/PDF downloads).
 router.get('/valuation', async (req, res) => {
   try {
-    const totals = await pool.query(
-      `SELECT
-         COALESCE(SUM(stock_quantity), 0)::int AS total_units,
-         COUNT(*) FILTER (WHERE stock_quantity > 0)::int AS products_in_stock,
-         COUNT(*) FILTER (WHERE stock_quantity > 0 AND cost_price IS NULL)::int AS missing_cost,
-         COALESCE(SUM(stock_quantity * cost_price), 0) AS cost_value,
-         COALESCE(SUM(stock_quantity * selling_price), 0) AS retail_value,
-         COALESCE(SUM(stock_quantity * selling_price) FILTER (WHERE cost_price IS NOT NULL), 0) AS retail_value_with_cost
-       FROM products
-       WHERE is_active = TRUE AND stock_quantity > 0`
-    );
-
-        // every category with stock, biggest first (the screen shows the top N and groups the rest)
-    const allCategories = await pool.query(
-      `SELECT COALESCE(c.name, 'Uncategorized') AS name,
-              COUNT(*)::int AS products,
-              COALESCE(SUM(p.stock_quantity), 0)::int AS units,
-              COALESCE(SUM(p.stock_quantity * p.cost_price), 0) AS cost_value,
-              COALESCE(SUM(p.stock_quantity * p.selling_price), 0) AS retail_value
-       FROM products p
-       LEFT JOIN categories c ON c.id = p.category_id
-       WHERE p.is_active = TRUE AND p.stock_quantity > 0
-       GROUP BY 1
-       ORDER BY retail_value DESC`
-    );
-    const topN = Math.min(Math.max(parseInt(req.query.categories) || 10, 1), 2000);
-    const shown = allCategories.rows.slice(0, topN);
-    const rest = allCategories.rows.slice(topN);
-    const sum = (key) => rest.reduce((n, c) => n + Number(c[key]), 0);
-    const otherCategories = rest.length
-      ? {
-          name: `All other (${rest.length} categories)`,
-          products: sum('products'),
-          units: sum('units'),
-          cost_value: sum('cost_value').toFixed(2),
-          retail_value: sum('retail_value').toFixed(2),
-        }
-      : null;
-
-    const t = totals.rows[0];
-    const costBasisRetail = Number(t.retail_value_with_cost);
-    const profit = costBasisRetail - Number(t.cost_value);
-
-    res.json({
-      total_units: t.total_units,
-      products_in_stock: t.products_in_stock,
-      missing_cost: t.missing_cost,
-      cost_value: t.cost_value,
-      retail_value: t.retail_value,
-      // profit and margin only compare products that have a cost price
-      potential_profit: profit.toFixed(2),
-      margin_percent: costBasisRetail > 0 ? Number(((profit / costBasisRetail) * 100).toFixed(1)) : null,
-      by_category: shown,
-      other_categories: otherCategories,
-      category_count: allCategories.rows.length,
-    });
+    res.json(await getInventoryValuationReport(pool, parseTopN(req.query.categories)));
   } catch (err) {
     handleError(res, err);
   }

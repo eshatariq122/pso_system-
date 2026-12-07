@@ -22,10 +22,10 @@ const creditRoutes = require('./routes/credit');
 const shiftRoutes = require('./routes/shifts');
 const attendanceRoutes = require('./routes/attendance');
 const reportRoutes = require('./routes/reports');
-const expenseRoutes = require('./routes/expenses');
+const exportRoutes = require('./routes/exports');
 
 const app = express();
-app.use(cors());
+app.use(cors({ exposedHeaders: ['Content-Disposition'] })); // so the browser can read the download's file name
 app.use(express.json());
 
 // a request with no body is treated as an empty one
@@ -61,7 +61,7 @@ app.use('/api/credit', creditRoutes);
 app.use('/api/shifts', shiftRoutes);
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/reports', reportRoutes);
-app.use('/api/expenses', expenseRoutes);
+app.use('/api/reports', exportRoutes); // /api/reports/<name>/export?format=xlsx|pdf
 
 // Any unexpected error becomes a clean JSON message
 app.use((err, req, res, next) => {
