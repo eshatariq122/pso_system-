@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { getPerformance } from '../api';
+import DownloadButtons from './DownloadButtons';
 import { fmt, toCents } from '../utils/money';
 import { formatHours, rangePreset } from '../utils/time';
 
@@ -45,6 +46,7 @@ export default function PerformancePage() {
         <button className="chip" onClick={() => usePreset('7')}>Last 7 days</button>
         <button className="chip" onClick={() => usePreset('30')}>Last 30 days</button>
         <button className="chip" onClick={() => usePreset('month')}>This month</button>
+        <DownloadButtons report="performance" params={{ from, to }} />
       </div>
 
       {error && <div className="error">⚠️ {error}</div>}

@@ -296,34 +296,35 @@ export function getPerformance({ from, to }, signal) {
   return request(`/reports/performance?${params}`, { signal });
 }
 
-// ---------- reports and expenses ----------
-const rangeParams = ({ from, to }, extra = {}) => {
-  const params = new URLSearchParams();
-  if (from) params.set('from', from);
-  if (to) params.set('to', to);
-  for (const [k, v] of Object.entries(extra)) if (v !== undefined && v !== '' && v !== null) params.set(k, v);
-  return params;
-};
+// ---------- report downloads (Excel / PDF) ----------
+// downloadReport('performance', 'xlsx', { from, to })  ->  the browser saves the file
+export async function downloadReport(name, format, params = {}) {
+  const query = new URLSearchParams({ format });
+  for (const [key, value] of Object.entries(params)) {
+    if (value) query.set(key, value);
+  }
 
-export const getSalesReport = ({ from, to, group }, signal) =>
-  request(`/reports/sales?${rangeParams({ from, to }, { group })}`, { signal });
+  const token = getToken();
+  const res = await fetch(`${API_URL}/reports/${encodeURIComponent(name)}/export?${query}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
 
-export const getCompare = ({ from, to, mode }, signal) =>
-  request(`/reports/compare?${rangeParams({ from, to }, { mode })}`, { signal });
+  if (res.status === 401 && token) window.dispatchEvent(new Event('auth:expired'));
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(data?.error || 'Could not download the report');
+  }
 
-export const getProductReport = ({ from, to, sort, limit }, signal) =>
-  request(`/reports/products?${rangeParams({ from, to }, { sort, limit })}`, { signal });
+  // the server suggests a file name (e.g. performance_2026-11-01_to_2026-11-30.xlsx)
+  const suggested = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
+  const filename = suggested ? suggested[1] : `${name}.${format}`;
 
-export const getCategoryReport = ({ from, to, limit }, signal) =>
-  request(`/reports/categories?${rangeParams({ from, to }, { limit })}`, { signal });
-
-export const getPaymentReport = ({ from, to }, signal) =>
-  request(`/reports/payments?${rangeParams({ from, to })}`, { signal });
-
-export const getExpenses = ({ from, to, category, page, limit }, signal) =>
-  request(`/expenses?${rangeParams({ from, to }, { category, page, limit })}`, { signal });
-
-export const getExpenseSummary = ({ from, to }) => request(`/expenses/summary?${rangeParams({ from, to })}`);
-export const createExpense = (body) => request('/expenses', jsonOptions('POST', body));
-export const updateExpense = (id, body) => request(`/expenses/${id}`, jsonOptions('PUT', body));
-export const deleteExpense = (id) => request(`/expenses/${id}`, { method: 'DELETE' });
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}

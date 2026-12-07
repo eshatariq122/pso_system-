@@ -1,6 +1,9 @@
+dashboard.js
+
 
 import { useState, useEffect } from 'react';
 import { getInventoryValuation, getInventoryAlerts } from '../api';
+import DownloadButtons from './DownloadButtons';
 import { fmt, toCents } from '../utils/money';
 
 const money = (v) => fmt(toCents(v));
@@ -54,13 +57,16 @@ export default function DashboardPage({ onNavigate }) {
     <div className="page">
       <header className="topbar">
         <h1>📊 Inventory Dashboard</h1>
-        <button
-          className="chip"
-          onClick={() => setReloadKey((k) => k + 1)}
-          disabled={loading}
-        >
-          {loading ? 'Loading...' : '↻ Refresh'}
-        </button>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <DownloadButtons report="inventory-valuation" />
+          <button
+            className="chip"
+            onClick={() => setReloadKey((k) => k + 1)}
+            disabled={loading}
+          >
+            {loading ? 'Loading...' : '↻ Refresh'}
+          </button>
+        </div>
       </header>
 
       {error && <div className="error">⚠️ {error}</div>}
